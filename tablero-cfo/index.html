@@ -72,6 +72,8 @@ input.n:hover{border-color:var(--line)}input.n:focus{border-color:var(--pr);back
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0}
 .banner{background:var(--soft);border-left:4px solid var(--cm);padding:10px 14px;margin:0 0 16px;font-size:14px}
 .empty{max-width:620px}
+.gu{max-width:900px}.gu section{margin:0 0 30px}.gu dl{margin:0;display:grid;grid-template-columns:minmax(150px,240px) minmax(0,1fr);border-top:1px solid var(--line)}.gu dt,.gu dd{margin:0;padding:9px 0;border-bottom:1px solid var(--line)}.gu dt{font-weight:600;padding-right:16px}.gu ol{padding-left:20px}.gu li{margin:0 0 6px}.gu code{background:var(--soft);padding:1px 5px;border-radius:4px;font-size:14px}
+@media(max-width:600px){.gu dl{grid-template-columns:minmax(0,1fr)}.gu dt{border-bottom:0;padding-bottom:0}}
 .hide{display:none!important}
 td.done{text-decoration:line-through;color:var(--mut)}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
@@ -93,7 +95,7 @@ td.done{text-decoration:line-through;color:var(--mut)}
 <script>
 {
 const MES=['ene','feb','mar','abr','may','jun','jul','ago','set','oct','nov','dic'];
-const TABS=[['resumen','Resumen'],['resultados','Resultados'],['caja','Caja'],['balance','Capital de trabajo'],['cobros','Cobros'],['vencimientos','Vencimientos'],['tareas','Tareas'],['empresa','Empresa y datos']];
+const TABS=[['resumen','Resumen'],['resultados','Resultados'],['caja','Caja'],['balance','Capital de trabajo'],['cobros','Cobros'],['vencimientos','Vencimientos'],['tareas','Tareas'],['empresa','Empresa y datos'],['guia','Guía']];
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const z=()=>Array(12).fill(null);
@@ -172,6 +174,7 @@ function pick(id){cur=id;const c=C();if(c){const ys=Object.keys(c.ej).sort();Y=y
 function render(){pend=false;header();const m=$('#main');const c=C();
   const bn=mode==='local'?'<p class="banner">Sin conexión a la base del artefacto: los datos se guardan solo en este navegador. Exportá cada empresa desde “Empresa y datos” para no perderlos.</p>':ro?'<p class="banner">Tenés acceso de lectura: los cambios no se guardan.</p>':'';
   if(mode==='none'){m.innerHTML='<p>Cargando…</p>';return}
+  if(tab==='guia'){ROWS=null;m.innerHTML=bn+guia();return}
   if(!c){ROWS=null;m.innerHTML=bn+newForm(true);return}
   const e=E();ROWS=null;
   const V2={resumen,resultados:()=>{ROWS=RES;return`<h2>Estado de resultados del ejercicio</h2><p class="note">Importes en ${esc(c.moneda)} sin IVA. Escribí o pegá desde Excel (una fila o un bloque) sobre cualquier celda. Los costos y gastos van en positivo. Cada renglón “Costo del personal” (sueldos y cargas sociales) se suma al rubro de arriba: no lo incluyas también en él.</p>`+grid(RES,e)},
@@ -272,6 +275,68 @@ function empresa(){const c=C();const f=(k,l,t)=>`<label>${l}<input data-e="${k}"
   <h3>Ejercicio ${esc(Y)}</h3><p class="note">Comienza en ${esc(mlab(E(),0))}.</p>
   <div class="row"><button class="del" data-a="delE" type="button">Eliminar ejercicio ${esc(Y)}</button><button class="del" data-a="delC" type="button">Eliminar empresa</button></div>
   <hr style="border:0;border-top:1px solid var(--line);margin:28px 0">${newForm(false)}`}
+const GU=[
+['Cómo se usa la planilla',null,`<ol>
+<li><b>Elegí la empresa, el ejercicio y el mes</b> en la barra de arriba. El mes elegido es el que muestra el Resumen y el que se resalta en las tablas.</li>
+<li><b>Cargá los números</b> en Resultados, Caja y Capital de trabajo. Escribí sobre cualquier celda o pegá desde Excel una fila o un bloque. Los renglones en gris (márgenes, EBITDA, saldos, indicadores) se calculan solos: no se escriben.</li>
+<li><b>Signos:</b> ventas, costos y gastos van en positivo; el tablero ya los resta. Solo llevan signo los Resultados financieros (+ ganancia / − pérdida) y el Financiamiento neto (+ préstamo recibido / − cuota pagada).</li>
+<li><b>Cobros, Vencimientos y Tareas</b> son agendas: agregá renglones con fecha y monto, y marcalos como Cobrado, Pagado o Hecha cuando se cumplan.</li>
+<li><b>Empresa y datos:</b> razón social, RUT, moneda, grupo DGI (CEDE / NO CEDE) y las metas que disparan las alertas. Desde ahí también se crean empresas y ejercicios, y se copian los datos como respaldo.</li>
+<li><b>Guardado:</b> es automático; el estado aparece arriba a la derecha (“Guardado”). Si dice “Guardado en este navegador”, exportá la empresa desde Empresa y datos para no perder la información.</li>
+<li><b>Rutina sugerida:</b> al cierre de cada mes cargá ventas y costos reales, saldos de capital de trabajo y cobros/pagos reales; cada semana actualizá la agenda de cobros y vencimientos; revisá “Qué atender” en el Resumen.</li></ol>`],
+['Resumen','Foto del mes elegido.',[
+['Ventas del mes','Ventas netas del mes y su desvío contra el presupuesto.'],
+['EBITDA del mes','Resultado operativo antes de amortizaciones, intereses e impuestos. El margen es EBITDA ÷ ventas y se compara con la meta.'],
+['Resultado neto acumulado','Suma de los resultados netos desde el inicio del ejercicio hasta el mes elegido.'],
+['Caja al cierre','Saldo de caja al final del mes y el mínimo proyectado en los meses siguientes. Si da negativo, hay que conseguir financiamiento o mover pagos.'],
+['Ciclo de caja','Días que pasan entre que se paga al proveedor y se cobra al cliente (días de cobro + días de inventario − días de pago). Cuanto más bajo, menos capital de trabajo necesita la empresa.'],
+['Liquidez corriente','Activo corriente ÷ pasivo corriente. Por debajo de 1 la empresa no cubre sus deudas de corto plazo con sus activos de corto plazo.'],
+['Qué atender','Alertas automáticas: ventas sin cargar, caja negativa proyectada, metas no cumplidas, cobros y vencimientos atrasados, tareas abiertas.'],
+['Próximos cobros / vencimientos','Los seis pendientes más cercanos de cada agenda. En rojo, los atrasados.']]],
+['Resultados','Estado de resultados mensual, en la moneda de la empresa y sin IVA.',[
+['Ventas netas','Facturación del mes neta de descuentos y notas de crédito, sin IVA.'],
+['Costo de ventas','Costo directo de lo vendido (materiales, subcontratos, mercadería), sin sueldos.'],
+['Costo del personal (bajo cada rubro)','Sueldos y cargas sociales de ese rubro. Se suma al rubro de arriba: no lo incluyas dos veces. En Cubells, el de costo de ventas sale de las nóminas de obra donde Cubells es subcontratista y el de administración de la factura BPS (Industria y Comercio).'],
+['Margen bruto','Ventas − costo de ventas − su costo del personal. Solo se calcula si hay algún costo cargado.'],
+['Gastos de administración / comercialización','Gastos de estructura (alquileres, honorarios, servicios, publicidad, comisiones), sin sueldos.'],
+['EBITDA','Margen bruto − gastos de administración y comercialización (con su personal).'],
+['Amortizaciones','Depreciación del período de bienes de uso e intangibles.'],
+['Resultados financieros','Intereses, diferencias de cambio y comisiones bancarias. Ganancia en positivo, pérdida en negativo.'],
+['IRAE','Impuesto a la renta devengado del mes (o el anticipo, si no se calcula el devengado).'],
+['Resultado neto','EBITDA − amortizaciones + resultados financieros − IRAE.'],
+['Presupuesto','Ventas y EBITDA presupuestados por mes; el tablero calcula el desvío contra lo real.']]],
+['Caja','Flujo de fondos mensual: meses cerrados con lo real, los siguientes con lo proyectado.',[
+['Saldo inicial','Disponibilidades (caja y bancos) al inicio del ejercicio. Se carga una sola vez; después cada mes arrastra el saldo final del anterior.'],
+['Cobros a clientes','Lo efectivamente cobrado en el mes, con IVA.'],
+['Pagos a proveedores, sueldos y gastos','Todo pago operativo que no sea DGI ni BPS.'],
+['Pagos DGI / Pagos BPS','Lo pagado a cada organismo en el mes (IVA, anticipos, retenciones; aportes y FONASA).'],
+['Financiamiento neto','Préstamos recibidos en positivo, cuotas y amortizaciones de deuda en negativo.'],
+['Saldo final','Saldo inicial + cobros − pagos − DGI − BPS + financiamiento.']]],
+['Capital de trabajo','Saldos al último día de cada mes, tomados del balance o de los mayores.',[
+['Créditos por ventas','Lo que deben los clientes (facturas pendientes, retenciones y certificados a cobrar).'],
+['Inventarios','Mercadería, materiales y obras en proceso.'],
+['Deudas comerciales','Lo que se debe a proveedores.'],
+['Deuda financiera','Préstamos y tarjetas con bancos, total.'],
+['Activo / pasivo corriente','Totales a menos de un año, para la liquidez.'],
+['Días de cobro (DSO)','Créditos por ventas ÷ ventas del mes × 30.'],
+['Días de inventario (DIO)','Inventarios ÷ costo de ventas del mes × 30.'],
+['Días de pago (DPO)','Deudas comerciales ÷ costo de ventas del mes × 30.'],
+['Deuda / EBITDA anualizado','Cuántos años de EBITDA hacen falta para pagar la deuda. Por encima de 3x conviene vigilarla.']]],
+['Cobros','Agenda de lo que se espera cobrar.',[
+['Fecha prevista','Cuándo se espera el cobro. Sin fecha, queda como “sin fecha comprometida”.'],
+['Cliente / obra, concepto, monto','Quién paga, por qué y cuánto.'],
+['Estado','Pendiente o Cobrado. Los pendientes con fecha pasada se marcan en rojo y entran en las alertas.']]],
+['Vencimientos','Agenda de pagos obligatorios.',[
+['Obligaciones típicas del mes','Agrega de una vez DGI, BPS, retenciones, sueldos, préstamos y proveedores del mes.'],
+['Fechas DGI','Se calculan solas según el grupo CEDE / NO CEDE y el calendario DGI 2026. Si cambia el grupo, se recalculan las pendientes.'],
+['Estado','Pendiente o Pagado. “Quitar pagados” limpia la lista.']]],
+['Tareas','Pendientes del área: cierres, pedidos de información, gestiones bancarias, auditoría. Con responsable y fecha límite.',null],
+['Empresa y datos','Configuración de cada empresa.',[
+['Grupo DGI','CEDE (grandes contribuyentes) o NO CEDE. Figura en la constancia de inscripción y define las fechas de vencimiento DGI.'],
+['Metas para las alertas','Margen EBITDA mínimo, cumplimiento mínimo de ventas, liquidez mínima y días de cobro máximos. Si un mes no las cumple, aparece en “Qué atender”.'],
+['Respaldo y carga masiva','Copia la empresa completa como texto, o importa una copiada de otro tablero.'],
+['Ejercicios','Cada ejercicio tiene 12 meses desde el mes de inicio. Para abrir uno nuevo: selector Ejercicio → “+ Nuevo ejercicio”.']]]];
+function guia(){return`<div class="gu"><h2>Guía del tablero</h2><p class="note">Qué es cada concepto y cómo se carga.</p>`+GU.map(([t,d,x])=>`<section><h3>${t}</h3>${d?`<p class="note">${d}</p>`:''}${typeof x==='string'?x:x?`<dl>${x.map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`:''}</section>`).join('')+'</div>'}
 function newForm(first){const d=new Date();return`<div class="empty"><h2>${first?'Empezá cargando la primera empresa':'Agregar otra empresa'}</h2>
   <p class="note">Cada empresa guarda sus ejercicios, vencimientos y tareas por separado. Los importes se cargan en la moneda que indiques.</p>
   <div class="f"><label>Razón social<input id="nN" autocomplete="off"></label><label>RUT<input id="nR" inputmode="numeric"></label><label>Moneda<select id="nC"><option>UYU</option><option>USD</option></select></label><label>Inicio del ejercicio<input id="nI" type="month" value="${d.getFullYear()}-01"></label></div>
