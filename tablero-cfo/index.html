@@ -105,7 +105,7 @@ function fix(c){const b=blankEj('2026-01');c.ej=c.ej&&typeof c.ej==='object'?c.e
   for(const y in c.ej){const e=c.ej[y];e.inicio=/^\d{4}-\d{2}$/.test(e.inicio)?e.inicio:y+'-01';
     for(const g of['pl','ppto','caja','bal']){e[g]=e[g]||{};for(const k in b[g]){if(Array.isArray(b[g][k])){const a=Array.isArray(e[g][k])?e[g][k]:[];e[g][k]=Array.from({length:12},(_,i)=>typeof a[i]==='number'?a[i]:null)}else if(typeof e[g][k]!=='number')e[g][k]=null}}}
   c.venc=Array.isArray(c.venc)?c.venc:[];c.tareas=Array.isArray(c.tareas)?c.tareas:[];c.metas=Object.assign({ebitda:15,liquidez:1.2,dso:45,ventas:90},c.metas||{});
-  c.nombre=String(c.nombre||'Sin nombre');c.moneda=String(c.moneda||'UYU');return c}
+  c.nombre=String(c.nombre||'Sin nombre');c.grupo=c.grupo==='CEDE'||c.grupo==='NO CEDE'?c.grupo:'';c.moneda=String(c.moneda||'UYU');return c}
 
 let db=null,mode='none',co={},cur=null,Y=null,M=0,tab='resumen',dirty=new Set(),gone=new Set(),saving=false,tmr=null,ro=false,pend=false;
 try{const p=JSON.parse(localStorage.getItem('cfo.ui')||'{}');cur=p.cur||null}catch(e){}
@@ -198,7 +198,7 @@ function resumen(){const c=C(),e=E(),i=M,ml=mlab(e,i);
   const k=(l,v,s,cl)=>`<div class="kpi"><b>${l}</b><span>${esc(v||'—')}</span><i class="${cl||''}">${s}</i></div>`;
   const al=alerts(c,e);
   const nx=c.venc.filter(v=>v.estado!=='Pagado').sort((a,b)=>(a.fecha||'9').localeCompare(b.fecha||'9')).slice(0,6);
-  return`<h2>${esc(ttl)}</h2><p class="note">${esc(c.nombre)}${c.rut?' · RUT '+esc(c.rut):''} · importes en ${esc(c.moneda)}</p>
+  return`<h2>${esc(ttl)}</h2><p class="note">${esc(c.nombre)}${c.rut?' · RUT '+esc(c.rut):''} · importes en ${esc(c.moneda)} · DGI ${esc(c.grupo||'grupo sin definir')}</p>
   <div class="kpis">${k('Ventas del mes',fm(ve),dv==null?'sin presupuesto':esc((dv>=0?'+':'')+fm(dv,'pct'))+' vs presupuesto',dv==null?'':dv>=0?'up':'dn')}
   ${k('EBITDA del mes',fm(eb),eb==null?'falta cargar el costo de ventas':me==null?'':'margen '+esc(fm(me,'pct'))+' · meta '+esc(c.metas.ebitda)+' %',me==null?'':me>=c.metas.ebitda?'up':'dn')}
   ${k('Resultado neto acumulado',fm(acum),'ejercicio hasta '+esc(ml))}
@@ -232,9 +232,15 @@ function charts(){ros.forEach(r=>r.disconnect());ros=[];const e=E();
     v.forEach((x,i)=>{g+=`<circle cx="${X(i)}" cy="${y(x)}" r="${i===M?5:3}" fill="${col(x<0?'--cm':'--pr')}"><title>${esc(mlab(e,i))}: ${esc(fm(x))}</title></circle>`;if(!nar||i%3===0)g+=`<text x="${X(i)}" y="${H-8}" text-anchor="middle" font-size="12" fill="${col('--mut')}">${esc(mlab(e,i).split(' ')[0])}</text>`});
     s.innerHTML=g})}
 
+/* Calendario DGI 2026 (Res. DGI 2284/025): día de vencimiento por mes de pago. Verificar prórrogas. */
+const DGI={'2026':{'NO CEDE':[26,24,25,27,25,25,27,26,25,26,25,28],'CEDE':[22,23,23,22,22,22,22,24,22,22,23,22]}};
+const GRUPOS=[['','Sin definir'],['NO CEDE','NO CEDE'],['CEDE','CEDE / Grandes contribuyentes']];
+function dgiFecha(g,per){if(!g||!per)return'';let[y,m]=per.split('-').map(Number);m++;if(m>12){m=1;y++}const t=DGI[y]&&DGI[y][g];return t?y+'-'+String(m).padStart(2,'0')+'-'+String(t[m-1]).padStart(2,'0'):''}
+const perYM=(e,i)=>{const[y,m]=e.inicio.split('-').map(Number);const d=new Date(y,m-1+i,1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')};
+function recalcDGI(c){c.venc.forEach(v=>{if(v.auto==='dgi'&&v.estado!=='Pagado')v.fecha=dgiFecha(c.grupo,v.per)})}
 const TIP=[['DGI','Pago mensual DGI (IVA, anticipos IRAE e IP)'],['BPS','Aportes BPS y FONASA de la nómina'],['DGI','Retenciones (IRPF / IVA) si es agente de retención'],['Interno','Pago de sueldos'],['Bancos','Cuotas de préstamos'],['Interno','Pago a proveedores programado']];
 function vencimientos(){const c=C();const l=c.venc.slice().sort((a,b)=>(a.fecha||'9').localeCompare(b.fecha||'9'));const t=today();
-  return`<h2>Agenda de vencimientos</h2><p class="note">Fechas según el calendario DGI/BPS vigente y la terminación del RUT de la empresa. Los atrasados se marcan en rojo.</p>
+  return`<h2>Agenda de vencimientos</h2><p class="note">${c.grupo?'Fechas DGI calculadas para '+esc(c.grupo)+' (calendario 2026); cambiá el grupo en “Empresa y datos”.':'Definí si la empresa es CEDE o NO CEDE en “Empresa y datos” para que las fechas DGI se completen solas.'} BPS según el último dígito del número de empresa. Los atrasados se marcan en rojo.</p>
   <div class="row"><button class="pri" data-a="vAdd" type="button">+ Agregar vencimiento</button><button data-a="vTip" type="button">Agregar obligaciones típicas del mes</button><button data-a="vClean" type="button">Quitar pagados</button></div>
   <div class="scroll"><table class="list stack"><thead><tr><th>Fecha</th><th>Concepto</th><th>Organismo</th><th>Monto</th><th>Estado</th><th></th></tr></thead><tbody>
   ${l.map(v=>`<tr${v.estado!=='Pagado'&&v.fecha&&v.fecha<t?' style="box-shadow:inset 4px 0 var(--cm)"':''}><td><input type="date" data-v="${esc(v.id)}" data-f="fecha" value="${esc(v.fecha||'')}" aria-label="Fecha"></td><td><input data-v="${esc(v.id)}" data-f="concepto" value="${esc(v.concepto)}" aria-label="Concepto"></td><td><input data-v="${esc(v.id)}" data-f="org" value="${esc(v.org)}" aria-label="Organismo" style="max-width:130px"></td>
@@ -245,7 +251,7 @@ function tareas(){const c=C();const l=c.tareas.slice().sort((a,b)=>(a.hecha-b.he
   <div class="scroll"><table class="list stack"><thead><tr><th>Hecha</th><th>Tarea</th><th>Responsable</th><th>Fecha límite</th><th></th></tr></thead><tbody>
   ${l.map(x=>`<tr><td><input type="checkbox" style="width:22px;min-height:22px" data-t="${esc(x.id)}" data-f="hecha"${x.hecha?' checked':''} aria-label="Hecha"></td><td><input data-t="${esc(x.id)}" data-f="txt" value="${esc(x.txt)}" aria-label="Tarea"></td><td><input data-t="${esc(x.id)}" data-f="resp" value="${esc(x.resp)}" aria-label="Responsable" style="max-width:160px"></td><td><input type="date" data-t="${esc(x.id)}" data-f="fecha" value="${esc(x.fecha||'')}" aria-label="Fecha límite"></td><td><button class="del" data-a="tDel" data-id="${esc(x.id)}" type="button" aria-label="Eliminar">✕</button></td></tr>`).join('')||'<tr><td colspan="5" class="note">Sin tareas.</td></tr>'}</tbody></table></div>`}
 function empresa(){const c=C();const f=(k,l,t)=>`<label>${l}<input data-e="${k}" value="${esc(c[k]||'')}"${t?` type="${t}"`:''}></label>`;const g=(k,l)=>`<label>${l}<input inputmode="decimal" data-m="${k}" value="${esc(c.metas[k])}"></label>`;
-  return`<h2>Datos de la empresa</h2><div class="f">${f('nombre','Razón social')}${f('rut','RUT')}${f('moneda','Moneda de los importes')}${f('sector','Actividad')}</div>
+  return`<h2>Datos de la empresa</h2><div class="f">${f('nombre','Razón social')}${f('rut','RUT')}${f('moneda','Moneda de los importes')}${f('sector','Actividad')}<label>Grupo DGI<select data-e="grupo">${GRUPOS.map(([v,l])=>`<option value="${v}"${(c.grupo||'')===v?' selected':''}>${l}</option>`).join('')}</select></label></div><p class="note" id="gm">El grupo figura en la constancia de inscripción de DGI. Define la fecha de los vencimientos DGI (calendario 2026, Res. DGI 2284/025); revisá prórrogas puntuales.</p>
   <h3>Metas para las alertas</h3><div class="f">${g('ebitda','Margen EBITDA mínimo (%)')}${g('ventas','Cumplimiento mínimo de ventas (%)')}${g('liquidez','Liquidez corriente mínima (x)')}${g('dso','Días de cobro máximos')}</div>
   <h3>Respaldo y carga masiva</h3><p class="note">Copiá la empresa completa como texto para guardarla o pasarla a otro tablero. Para cargar otra, pegá ese texto abajo.</p>
   <div class="row"><button data-a="copy" type="button">Copiar datos de ${esc(c.nombre)}</button><span id="cpy" class="note"></span></div>
@@ -293,7 +299,7 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-a]');if(
   if(a==='create'){const nm=$('#nN').value.trim();if(!nm){$('#nm').textContent='Falta la razón social.';$('#nN').focus();return}const ini=$('#nI').value||new Date().getFullYear()+'-01';create(fix({nombre:nm,rut:$('#nR').value.trim(),moneda:$('#nC').value,ej:{[ini.slice(0,4)]:blankEj(ini)}}))}
   else if(a==='demo')create(demo());
   else if(a==='vAdd'){c.venc.push({id:uid(),fecha:'',concepto:'',org:'',monto:null,estado:'Pendiente'});touch();render();const ins=document.querySelectorAll('input[data-f="fecha"][value=""]');ins.length&&ins[0].focus()}
-  else if(a==='vTip'){const e=E(),lab=mlab(e,M);TIP.forEach(([o,t])=>c.venc.push({id:uid(),fecha:'',concepto:t+' – '+lab,org:o,monto:null,estado:'Pendiente'}));touch();render()}
+  else if(a==='vTip'){const e=E(),lab=mlab(e,M),per=perYM(e,M);TIP.forEach(([o,t])=>{const d=o==='DGI';c.venc.push(Object.assign({id:uid(),fecha:d?dgiFecha(c.grupo,per):'',concepto:t+' – período '+lab,org:o,monto:null,estado:'Pendiente'},d?{auto:'dgi',per}:{}))});touch();render()}
   else if(a==='vClean'){c.venc=c.venc.filter(v=>v.estado!=='Pagado');touch();render()}
   else if(a==='vDel'){c.venc=c.venc.filter(v=>v.id!==b.dataset.id);touch();render()}
   else if(a==='tAdd'){c.tareas.push({id:uid(),txt:'',resp:'',fecha:'',hecha:false});touch();render();const ins=document.querySelectorAll('input[data-f="txt"][value=""]');ins.length&&ins[0].focus()}
@@ -306,7 +312,7 @@ document.addEventListener('input',ev=>{const t=ev.target,c=C();if(!c)return;
   if(t.dataset.p){const e=E(),v=parse(t.value);if(t.dataset.i==null)e.caja.saldoIni=v;else get(e,t.dataset.p)[+t.dataset.i]=v;refresh();touch()}
   else if(t.dataset.v){const v=c.venc.find(x=>x.id===t.dataset.v);if(v){v[t.dataset.f]=t.dataset.f==='monto'?parse(t.value):t.value;touch()}}
   else if(t.dataset.t){const x=c.tareas.find(q=>q.id===t.dataset.t);if(x){x[t.dataset.f]=t.type==='checkbox'?t.checked:t.value;touch();if(t.type==='checkbox')render()}}
-  else if(t.dataset.e){c[t.dataset.e]=t.value;touch()}
+  else if(t.dataset.e){c[t.dataset.e]=t.value;if(t.dataset.e==='grupo'){recalcDGI(c);const m=$('#gm');if(m)m.textContent=c.grupo?'Fechas DGI pendientes actualizadas según '+c.grupo+'.':'Sin grupo: las fechas DGI quedan para completar a mano.'}touch()}
   else if(t.dataset.m){const v=parse(t.value);if(v!=null){c.metas[t.dataset.m]=v;touch()}}});
 document.addEventListener('focusout',ev=>{const t=ev.target;if(t.matches&&t.matches('input.n'))t.value=fm(parse(t.value));if(t.dataset&&(t.dataset.e==='nombre'||t.dataset.f==='estado'||t.dataset.f==='fecha'))setTimeout(()=>{if(!document.activeElement||!document.activeElement.matches('main input,main textarea,main select'))render()},0);
   else if(pend)setTimeout(()=>{const a=document.activeElement;if(pend&&!(a&&a.matches('main input,main textarea,main select')))render()},0)});
