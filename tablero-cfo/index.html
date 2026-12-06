@@ -72,6 +72,7 @@ input.n:hover{border-color:var(--line)}input.n:focus{border-color:var(--pr);back
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0}
 .banner{background:var(--soft);border-left:4px solid var(--cm);padding:10px 14px;margin:0 0 16px;font-size:14px}
 .empty{max-width:620px}
+.fbtn{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:6px;background:var(--pr);color:#fff;cursor:pointer}.fbtn input{position:absolute;width:1px;height:1px;opacity:0}.fbtn:focus-within{outline:3px solid #f5b400;outline-offset:2px}
 .gu{max-width:900px}.gu section{margin:0 0 30px}.gu dl{margin:0;display:grid;grid-template-columns:minmax(150px,240px) minmax(0,1fr);border-top:1px solid var(--line)}.gu dt,.gu dd{margin:0;padding:9px 0;border-bottom:1px solid var(--line)}.gu dt{font-weight:600;padding-right:16px}.gu ol{padding-left:20px}.gu li{margin:0 0 6px}.gu code{background:var(--soft);padding:1px 5px;border-radius:4px;font-size:14px}
 @media(max-width:600px){.gu dl{grid-template-columns:minmax(0,1fr)}.gu dt{border-bottom:0;padding-bottom:0}}
 .hide{display:none!important}
@@ -181,7 +182,8 @@ function render(){pend=false;header();const m=$('#main');const c=C();
     caja:()=>{ROWS=CAJ;return`<h2>Flujo de caja mensual</h2><p class="note">Meses cerrados con lo real; los siguientes con lo proyectado. El saldo final arrastra al mes siguiente.</p>`+grid(CAJ,e)},
     balance:()=>{ROWS=BAL;return`<h2>Capital de trabajo e indicadores</h2><p class="note">Saldos al cierre de cada mes. Días calculados sobre ventas y costo del mes (×30).</p>`+grid(BAL,e)},
     cobros,vencimientos,tareas,empresa};
-  m.innerHTML=bn+(V2[tab]||resumen)();if(tab==='resumen')charts()}
+  const fl=flash?`<p class="banner" style="border-color:var(--ok)">${esc(flash)}</p>`:'';flash='';
+  m.innerHTML=bn+fl+(V2[tab]||resumen)();if(tab==='resumen')charts()}
 
 function alerts(c,e){const a=[],i=M,ml=mlab(e,i);
   if(!has(e,i,'pl.ventas'))a.push(['r',`Faltan las ventas de ${ml}.`]);
@@ -282,6 +284,7 @@ const GU=[
 <li><b>Signos:</b> ventas, costos y gastos van en positivo; el tablero ya los resta. Solo llevan signo los Resultados financieros (+ ganancia / − pérdida) y el Financiamiento neto (+ préstamo recibido / − cuota pagada).</li>
 <li><b>Cobros, Vencimientos y Tareas</b> son agendas: agregá renglones con fecha y monto, y marcalos como Cobrado, Pagado o Hecha cuando se cumplan.</li>
 <li><b>Empresa y datos:</b> razón social, RUT, moneda, grupo DGI (CEDE / NO CEDE) y las metas que disparan las alertas. Desde ahí también se crean empresas y ejercicios, y se copian los datos como respaldo.</li>
+<li><b>Empresa nueva:</b> no hace falta cargar todo a mano. En Empresa y datos descargá el modelo de Excel, completalo (o pegale tus planillas; si están en Google Drive, abrilo con Google Sheets y bajalo como .xlsx) e importalo. También podés pedirle a Claude en el chat que lea el Drive de la empresa y la cargue.</li>
 <li><b>Guardado:</b> es automático; el estado aparece arriba a la derecha (“Guardado”). Si dice “Guardado en este navegador”, exportá la empresa desde Empresa y datos para no perder la información.</li>
 <li><b>Rutina sugerida:</b> al cierre de cada mes cargá ventas y costos reales, saldos de capital de trabajo y cobros/pagos reales; cada semana actualizá la agenda de cobros y vencimientos; revisá “Qué atender” en el Resumen.</li></ol>`],
 ['Resumen','Foto del mes elegido.',[
@@ -335,12 +338,61 @@ const GU=[
 ['Grupo DGI','CEDE (grandes contribuyentes) o NO CEDE. Figura en la constancia de inscripción y define las fechas de vencimiento DGI.'],
 ['Metas para las alertas','Margen EBITDA mínimo, cumplimiento mínimo de ventas, liquidez mínima y días de cobro máximos. Si un mes no las cumple, aparece en “Qué atender”.'],
 ['Respaldo y carga masiva','Copia la empresa completa como texto, o importa una copiada de otro tablero.'],
+['Modelo de Excel','“Descargar modelo de Excel” baja una planilla con las mismas hojas del tablero (Empresa, Resultados, Caja, Capital de trabajo, Cobros, Vencimientos, Tareas). Completala e importala con “Importar desde Excel”: crea la empresa o, si ya existe con el mismo RUT o razón social, actualiza solo las celdas que tengan valor.'],
 ['Ejercicios','Cada ejercicio tiene 12 meses desde el mes de inicio. Para abrir uno nuevo: selector Ejercicio → “+ Nuevo ejercicio”.']]]];
 function guia(){return`<div class="gu"><h2>Guía del tablero</h2><p class="note">Qué es cada concepto y cómo se carga.</p>`+GU.map(([t,d,x])=>`<section><h3>${t}</h3>${d?`<p class="note">${d}</p>`:''}${typeof x==='string'?x:x?`<dl>${x.map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`:''}</section>`).join('')+'</div>'}
+/* importación desde el modelo de Excel */
+let xlsxP=null,flash='';
+function loadX(){return xlsxP||(xlsxP=new Promise((ok,ko)=>{const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';sc.onload=()=>ok(window.XLSX);sc.onerror=()=>{xlsxP=null;ko(new Error('No se pudo cargar el lector de Excel. Revisá la conexión.'))};document.head.appendChild(sc)}))}
+const xmsg=t=>{const m=$('#xm');if(m)m.textContent=t};
+async function bajarModelo(){xmsg('Preparando el modelo…');try{const d=window.claude&&await window.claude.use('downloads');if(!d){xmsg('Este visor no permite descargar archivos. Pedí el modelo en el chat con Claude o buscalo en tu Drive (“Modelo de carga – Tablero del CFO”).');return}
+  if(!window.MODELO_XLSX)await new Promise((ok,ko)=>{const sc=document.createElement('script');sc.src='modelo.js';sc.onload=ok;sc.onerror=()=>ko(new Error('no se encontró el modelo'));document.head.appendChild(sc)});const bin=atob(window.MODELO_XLSX),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);const st=await d.save({filename:'Modelo de carga - Tablero del CFO.xlsx',data:u});xmsg(st&&st.status==='saved'?'Modelo descargado.':'')}
+  catch(e){xmsg(e&&e.code==='declined'?'Descarga cancelada.':'No se pudo descargar el modelo'+(e&&e.message?': '+e.message:'.'))}}
+const xNum=v=>v==null||v===''?null:typeof v==='number'?v:parse(v);
+function xDate(v){if(v==null||v==='')return'';if(typeof v==='number'){const d=new Date(Date.UTC(1899,11,30)+Math.round(v)*864e5);return d.getUTCFullYear()+'-'+String(d.getUTCMonth()+1).padStart(2,'0')+'-'+String(d.getUTCDate()).padStart(2,'0')}
+  const t=String(v).trim();let m=t.match(/^(\d{4})-(\d{1,2})(?:-(\d{1,2}))?/);if(m)return m[1]+'-'+m[2].padStart(2,'0')+'-'+(m[3]||'1').padStart(2,'0');
+  m=t.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})$/);if(m){const y=m[3].length===2?'20'+m[3]:m[3];return y+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0')}
+  m=t.match(/^(\d{1,2})[\/.-](\d{4})$/);if(m)return m[2]+'-'+m[1].padStart(2,'0')+'-01';return''}
+const xTxt=v=>v==null?'':String(v).trim();
+function xRows(wb,name){const k=wb.SheetNames.find(x=>x.toLowerCase()===name.toLowerCase());return k?XLSX.utils.sheet_to_json(wb.Sheets[k],{header:1,raw:true,defval:null}):null}
+function xList(rows,need){if(!rows)return[];const h=rows.findIndex(r=>r&&r.some(v=>xTxt(v).toLowerCase()===need));if(h<0)return[];const hd=rows[h].map(v=>xTxt(v).toLowerCase());
+  return rows.slice(h+1).filter(r=>r&&r.some(v=>v!=null&&xTxt(v)!=='')).map(r=>{const o={};hd.forEach((k,i)=>{if(k)o[k]=r[i]});return o})}
+function leerModelo(wb){const emp={},vals={};let n0=0;
+  (xRows(wb,'Empresa')||[]).forEach(r=>{if(r&&r[0])emp[xTxt(r[0])]=r[2]});
+  const ini=xDate(emp.inicio).slice(0,7);if(!/^\d{4}-\d{2}$/.test(ini))throw new Error('Falta el inicio del ejercicio en la hoja Empresa.');
+  for(const sh of['Resultados','Caja','Capital de trabajo'])(xRows(wb,sh)||[]).forEach(r=>{const k=r&&xTxt(r[0]);if(!/^(pl|ppto|caja|bal)\.\w+$/.test(k))return;
+    if(k==='caja.saldoIni'){const v=xNum(r[2]);if(v!=null){vals[k]=v;n0++}return}
+    vals[k]=Array.from({length:12},(_,i)=>{const v=xNum(r[2+i]);if(v!=null)n0++;return v})});
+  const est=(v,ok,no)=>/^(cobrad|pagad|s[ií]|x|hecha|1|true)/i.test(xTxt(v))?ok:no;
+  const cob=xList(xRows(wb,'Cobros'),'monto').map(o=>({id:uid(),fecha:xDate(o['fecha prevista']),cliente:xTxt(o['cliente / obra']),concepto:xTxt(o.concepto),monto:xNum(o.monto),estado:est(o.estado,'Cobrado','Pendiente')})).filter(o=>o.cliente||o.concepto||o.monto!=null);
+  const venc=xList(xRows(wb,'Vencimientos'),'monto').map(o=>({id:uid(),fecha:xDate(o.fecha),concepto:xTxt(o.concepto),org:xTxt(o.organismo),monto:xNum(o.monto),estado:est(o.estado,'Pagado','Pendiente')})).filter(o=>o.concepto||o.monto!=null);
+  const tar=xList(xRows(wb,'Tareas'),'tarea').map(o=>({id:uid(),txt:xTxt(o.tarea),resp:xTxt(o.responsable),fecha:xDate(o['fecha límite']||o['fecha limite']),hecha:est(o.hecha,true,false)})).filter(o=>o.txt);
+  return{emp,ini,vals,n0,cob,venc,tar}}
+function aplicarModelo(x){const rut=xTxt(x.emp.rut).replace(/\D/g,''),nom=xTxt(x.emp.nombre);
+  let id=Object.keys(co).find(k=>rut&&String(co[k].rut||'').replace(/\D/g,'')===rut)||Object.keys(co).find(k=>nom&&co[k].nombre.trim().toLowerCase()===nom.toLowerCase());
+  const nuevo=!id;if(nuevo){if(!nom)throw new Error('Falta la razón social en la hoja Empresa.');id='e'+uid();co[id]=fix({nombre:nom,ej:{}})}
+  const c=co[id];['nombre','rut','moneda','sector'].forEach(k=>{const v=xTxt(x.emp[k]);if(v)c[k]=v});
+  const g=xTxt(x.emp.grupo).toUpperCase();if(g==='CEDE'||g==='NO CEDE'){c.grupo=g;recalcDGI(c)}
+  ['ebitda','ventas','liquidez','dso'].forEach(k=>{const v=xNum(x.emp['metas.'+k]);if(v!=null)c.metas[k]=v});
+  let yk=Object.keys(c.ej).find(k=>c.ej[k].inicio===x.ini);if(!yk){yk=x.ini.slice(0,4);if(c.ej[yk])yk=x.ini;c.ej[yk]=blankEj(x.ini)}const e=c.ej[yk];
+  for(const k in x.vals){if(k==='caja.saldoIni'){e.caja.saldoIni=x.vals[k];continue}const a=get(e,k);if(!a)continue;x.vals[k].forEach((v,i)=>{if(v!=null)a[i]=v})}
+  const key=o=>[o.fecha,(o.concepto||o.txt||'').toLowerCase(),o.cliente||'',o.monto??''].join('|');
+  const add=(dst,src)=>{const h=new Set(dst.map(key));let k=0;src.forEach(o=>{if(!h.has(key(o))){dst.push(o);h.add(key(o));k++}});return k};
+  const nk=add(c.cob,x.cob),nv=add(c.venc,x.venc),nt=add(c.tareas,x.tar);
+  dirty.add(id);pick(id);Y=yk;M=lastM(e);flush();
+  return`${nuevo?'Se creó':'Se actualizó'} ${c.nombre}: ${x.n0} importes del ejercicio que empieza en ${mlab(e,0)}, ${nk} cobro(s), ${nv} vencimiento(s) y ${nt} tarea(s) nuevos.`}
+async function importarExcel(f){xmsg('Leyendo '+f.name+'…');try{await loadX();const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});const x=leerModelo(wb);
+  if(!x.n0&&!x.cob.length&&!x.venc.length&&!x.tar.length&&!xTxt(x.emp.nombre))throw new Error('El archivo no tiene datos con el formato del modelo.');
+  flash=aplicarModelo(x);tab='resumen';if(location.hash!=='#resumen')location.hash='resumen';else render()}
+  catch(e){xmsg('No se pudo importar: '+(e&&e.message||'formato no reconocido')+'.')}}
+document.addEventListener('change',ev=>{if(ev.target.id==='xf'&&ev.target.files[0]){importarExcel(ev.target.files[0]);ev.target.value=''}});
 function newForm(first){const d=new Date();return`<div class="empty"><h2>${first?'Empezá cargando la primera empresa':'Agregar otra empresa'}</h2>
   <p class="note">Cada empresa guarda sus ejercicios, vencimientos y tareas por separado. Los importes se cargan en la moneda que indiques.</p>
   <div class="f"><label>Razón social<input id="nN" autocomplete="off"></label><label>RUT<input id="nR" inputmode="numeric"></label><label>Moneda<select id="nC"><option>UYU</option><option>USD</option></select></label><label>Inicio del ejercicio<input id="nI" type="month" value="${d.getFullYear()}-01"></label></div>
-  <div class="row"><button class="pri" data-a="create" type="button">Crear empresa</button>${first?'<button data-a="demo" type="button">Ver con una empresa de ejemplo</button>':''}<span id="nm" class="note"></span></div></div>`}
+  <div class="row"><button class="pri" data-a="create" type="button">Crear empresa</button>${first?'<button data-a="demo" type="button">Ver con una empresa de ejemplo</button>':''}<span id="nm" class="note"></span></div>
+  <h3 style="margin-top:22px">O cargala desde el modelo de Excel</h3>
+  <p class="note">Bajá el modelo, completalo (también sirve abrirlo en Google Sheets y descargarlo como .xlsx) e importalo. Si ya existe una empresa con el mismo RUT o razón social, se actualiza: solo se pisan las celdas con valor en el Excel.</p>
+  <div class="row"><button data-a="mod" type="button">Descargar modelo de Excel</button><label class="fbtn">Importar desde Excel<input id="xf" type="file" accept=".xlsx,.xls,.ods"></label></div><p class="note" id="xm" role="status"></p></div>`}
 
 function demo(){const y=new Date().getFullYear(),c=fix({nombre:'Empresa de ejemplo S.A.',rut:'',moneda:'UYU',sector:'Distribución (datos de muestra)',ej:{[y]:blankEj(y+'-01')}});const e=c.ej[y];const lm=new Date().getMonth()-1;
   const s=[.92,.88,1,.97,1.03,.99,1.05,1.02,1.08,1.1,1.12,1.25];e.caja.saldoIni=3200000;
@@ -376,6 +428,7 @@ function create(c){const id='e'+uid();co[id]=c;pick(id);dirty.add(id);flush();ta
 document.addEventListener('click',ev=>{const b=ev.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,c=C();
   if(a==='create'){const nm=$('#nN').value.trim();if(!nm){$('#nm').textContent='Falta la razón social.';$('#nN').focus();return}const ini=$('#nI').value||new Date().getFullYear()+'-01';create(fix({nombre:nm,rut:$('#nR').value.trim(),moneda:$('#nC').value,ej:{[ini.slice(0,4)]:blankEj(ini)}}))}
   else if(a==='demo')create(demo());
+  else if(a==='mod')bajarModelo();
   else if(a==='vAdd'){c.venc.push({id:uid(),fecha:'',concepto:'',org:'',monto:null,estado:'Pendiente'});touch();render();const ins=document.querySelectorAll('input[data-f="fecha"][value=""]');ins.length&&ins[0].focus()}
   else if(a==='vTip'){const e=E(),lab=mlab(e,M),per=perYM(e,M);TIP.forEach(([o,t])=>{const d=o==='DGI';c.venc.push(Object.assign({id:uid(),fecha:d?dgiFecha(c.grupo,per):'',concepto:t+' – período '+lab,org:o,monto:null,estado:'Pendiente'},d?{auto:'dgi',per}:{}))});touch();render()}
   else if(a==='vClean'){c.venc=c.venc.filter(v=>v.estado!=='Pagado');touch();render()}
