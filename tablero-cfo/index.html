@@ -103,7 +103,7 @@ const fm=(x,f)=>x==null||!isFinite(x)?'':f==='pct'?nf1.format(x)+'\u00a0%':f==='
 const parse=s=>{s=String(s).trim().replace(/\s|\$|U\$S/g,'');if(s==='')return null;let neg=/^\(.*\)$/.test(s);s=s.replace(/[()]/g,'');if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');else if(/^-?\d{1,3}(\.\d{3})+$/.test(s))s=s.replace(/\./g,'');const n=parseFloat(s);return isNaN(n)?null:neg?-n:n};
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 
-function blankEj(inicio){return{inicio,pl:{ventas:z(),costo:z(),adm:z(),com:z(),amort:z(),fin:z(),imp:z()},ppto:{ventas:z(),ebitda:z()},caja:{saldoIni:null,cobros:z(),pagos:z(),impuestos:z(),bps:z(),financ:z()},bal:{cxc:z(),inv:z(),cxp:z(),deuda:z(),ac:z(),pc:z()}}}
+function blankEj(inicio){return{inicio,pl:{ventas:z(),costo:z(),costoP:z(),adm:z(),admP:z(),com:z(),comP:z(),amort:z(),fin:z(),imp:z()},ppto:{ventas:z(),ebitda:z()},caja:{saldoIni:null,cobros:z(),pagos:z(),impuestos:z(),bps:z(),financ:z()},bal:{cxc:z(),inv:z(),cxp:z(),deuda:z(),ac:z(),pc:z()}}}
 function fix(c){const b=blankEj('2026-01');c.ej=c.ej&&typeof c.ej==='object'?c.ej:{};
   for(const y in c.ej){const e=c.ej[y];e.inicio=/^\d{4}-\d{2}$/.test(e.inicio)?e.inicio:y+'-01';
     for(const g of['pl','ppto','caja','bal']){e[g]=e[g]||{};for(const k in b[g]){if(Array.isArray(b[g][k])){const a=Array.isArray(e[g][k])?e[g][k]:[];e[g][k]=Array.from({length:12},(_,i)=>typeof a[i]==='number'?a[i]:null)}else if(typeof e[g][k]!=='number')e[g][k]=null}}}
@@ -121,8 +121,8 @@ const mlab=(e,i)=>{const[y,m]=e.inicio.split('-').map(Number);const d=new Date(y
 const div=(a,b)=>a==null||!b?null:a/b;
 
 /* cálculos */
-const mb=(e,i)=>has(e,i,'pl.ventas')&&has(e,i,'pl.costo')?n(V(e,'pl.ventas',i))-n(V(e,'pl.costo',i)):null;
-const ebitda=(e,i)=>{const m=mb(e,i);return m==null?null:m-n(V(e,'pl.adm',i))-n(V(e,'pl.com',i))};
+const mb=(e,i)=>has(e,i,'pl.ventas')&&(has(e,i,'pl.costo')||has(e,i,'pl.costoP'))?n(V(e,'pl.ventas',i))-n(V(e,'pl.costo',i))-n(V(e,'pl.costoP',i)):null;
+const ebitda=(e,i)=>{const m=mb(e,i);return m==null?null:m-n(V(e,'pl.adm',i))-n(V(e,'pl.admP',i))-n(V(e,'pl.com',i))-n(V(e,'pl.comP',i))};
 const neto=(e,i)=>{const x=ebitda(e,i);return x==null?null:x-n(V(e,'pl.amort',i))+n(V(e,'pl.fin',i))-n(V(e,'pl.imp',i))};
 const cajaIni=(e,i)=>i===0?e.caja.saldoIni:cajaFin(e,i-1);
 function cajaFin(e,i){let s=e.caja.saldoIni;if(s==null)return null;for(let k=0;k<=i;k++)s+=n(e.caja.cobros[k])-n(e.caja.pagos[k])-n(e.caja.impuestos[k])-n(e.caja.bps[k])+n(e.caja.financ[k]);return s}
@@ -134,8 +134,8 @@ const liq=(e,i)=>div(e.bal.ac[i],e.bal.pc[i]);
 function debEb(e,i){let s=0,k=0;for(let j=0;j<=i;j++){const x=ebitda(e,j);if(x!=null){s+=x;k++}}return k&&s>0&&e.bal.deuda[i]!=null?e.bal.deuda[i]/(s*12/k):null}
 const pct=(a,b)=>a==null||!b?null:a/b*100;
 
-const RES=[{p:'pl.ventas',l:'Ventas netas'},{p:'pl.costo',l:'Costo de ventas'},{c:mb,l:'Margen bruto',b:1},{c:(e,i)=>pct(mb(e,i),V(e,'pl.ventas',i)),l:'Margen bruto %',f:'pct'},
- {p:'pl.adm',l:'Gastos de administración'},{p:'pl.com',l:'Gastos de comercialización'},{c:ebitda,l:'EBITDA',b:1},{c:(e,i)=>pct(ebitda(e,i),V(e,'pl.ventas',i)),l:'Margen EBITDA %',f:'pct'},
+const RES=[{p:'pl.ventas',l:'Ventas netas'},{p:'pl.costo',l:'Costo de ventas'},{p:'pl.costoP',l:'Costo del personal',s:1},{c:mb,l:'Margen bruto',b:1},{c:(e,i)=>pct(mb(e,i),V(e,'pl.ventas',i)),l:'Margen bruto %',f:'pct'},
+ {p:'pl.adm',l:'Gastos de administración'},{p:'pl.admP',l:'Costo del personal',s:1},{p:'pl.com',l:'Gastos de comercialización'},{p:'pl.comP',l:'Costo del personal',s:1},{c:ebitda,l:'EBITDA',b:1},{c:(e,i)=>pct(ebitda(e,i),V(e,'pl.ventas',i)),l:'Margen EBITDA %',f:'pct'},
  {p:'pl.amort',l:'Amortizaciones'},{p:'pl.fin',l:'Resultados financieros (+ ganancia / − pérdida)'},{p:'pl.imp',l:'IRAE'},{c:neto,l:'Resultado neto',b:1},
  {h:'Presupuesto'},{p:'ppto.ventas',l:'Ventas presupuestadas'},{c:(e,i)=>has(e,i,'pl.ventas')?pct(V(e,'pl.ventas',i)-n(V(e,'ppto.ventas',i)),V(e,'ppto.ventas',i)):null,l:'Desvío ventas %',f:'pct'},
  {p:'ppto.ebitda',l:'EBITDA presupuestado'},{c:(e,i)=>{const x=ebitda(e,i);return x==null||!has(e,i,'ppto.ebitda')?null:x-V(e,'ppto.ebitda',i)},l:'Desvío EBITDA'}];
@@ -153,7 +153,7 @@ function grid(rows,e){
       else cells+=`<td class="calc ${cl}" data-r="${ri}" data-i="${i}">${esc(fm(r.c(e,i),r.f))}</td>`}
     const t=r.nt?'':r.p?fm(V(e,r.p,'T')):fm(r.c(e,'T'),r.f);
     const lab=r.si?`${esc(r.l)}<br><span class="note">Ene: </span><input class="n" inputmode="decimal" aria-label="Saldo inicial del ejercicio" data-p="caja.saldoIni" value="${esc(fm(e.caja.saldoIni))}">`:esc(r.l);
-    return`<tr class="${r.b?'b':''}"><td>${lab}</td>${cells}<td class="calc" data-r="${ri}" data-i="T" data-p2="${r.p||''}">${esc(t)}</td></tr>`}).join('');
+    return`<tr class="${r.b?'b':''}"><td${r.s?' style="padding-left:24px;color:var(--mut)"':''}>${lab}</td>${cells}<td class="calc" data-r="${ri}" data-i="T" data-p2="${r.p||''}">${esc(t)}</td></tr>`}).join('');
   return`<div class="scroll"><table data-g>${'<thead>'+hd+'</thead><tbody>'+bd+'</tbody>'}</table></div>`}
 let ROWS=null;
 function refresh(){const e=E();if(!e||!ROWS)return;document.querySelectorAll('td.calc[data-r]').forEach(td=>{const r=ROWS[td.dataset.r],i=td.dataset.i==='T'?'T':+td.dataset.i;if(!r)return;td.textContent=r.p?(r.nt?'':fm(V(e,r.p,'T'))):fm(r.c(e,i),r.f)})}
@@ -174,7 +174,7 @@ function render(){pend=false;header();const m=$('#main');const c=C();
   if(mode==='none'){m.innerHTML='<p>Cargando…</p>';return}
   if(!c){ROWS=null;m.innerHTML=bn+newForm(true);return}
   const e=E();ROWS=null;
-  const V2={resumen,resultados:()=>{ROWS=RES;return`<h2>Estado de resultados del ejercicio</h2><p class="note">Importes en ${esc(c.moneda)} sin IVA. Escribí o pegá desde Excel (una fila o un bloque) sobre cualquier celda. Los costos y gastos van en positivo.</p>`+grid(RES,e)},
+  const V2={resumen,resultados:()=>{ROWS=RES;return`<h2>Estado de resultados del ejercicio</h2><p class="note">Importes en ${esc(c.moneda)} sin IVA. Escribí o pegá desde Excel (una fila o un bloque) sobre cualquier celda. Los costos y gastos van en positivo. Cada renglón “Costo del personal” (sueldos y cargas sociales) se suma al rubro de arriba: no lo incluyas también en él.</p>`+grid(RES,e)},
     caja:()=>{ROWS=CAJ;return`<h2>Flujo de caja mensual</h2><p class="note">Meses cerrados con lo real; los siguientes con lo proyectado. El saldo final arrastra al mes siguiente.</p>`+grid(CAJ,e)},
     balance:()=>{ROWS=BAL;return`<h2>Capital de trabajo e indicadores</h2><p class="note">Saldos al cierre de cada mes. Días calculados sobre ventas y costo del mes (×30).</p>`+grid(BAL,e)},
     cobros,vencimientos,tareas,empresa};
