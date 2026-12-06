@@ -100,7 +100,7 @@ const fm=(x,f)=>x==null||!isFinite(x)?'':f==='pct'?nf1.format(x)+'\u00a0%':f==='
 const parse=s=>{s=String(s).trim().replace(/\s|\$|U\$S/g,'');if(s==='')return null;let neg=/^\(.*\)$/.test(s);s=s.replace(/[()]/g,'');if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');else if(/^-?\d{1,3}(\.\d{3})+$/.test(s))s=s.replace(/\./g,'');const n=parseFloat(s);return isNaN(n)?null:neg?-n:n};
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 
-function blankEj(inicio){return{inicio,pl:{ventas:z(),costo:z(),adm:z(),com:z(),amort:z(),fin:z(),imp:z()},ppto:{ventas:z(),ebitda:z()},caja:{saldoIni:null,cobros:z(),pagos:z(),impuestos:z(),financ:z()},bal:{cxc:z(),inv:z(),cxp:z(),deuda:z(),ac:z(),pc:z()}}}
+function blankEj(inicio){return{inicio,pl:{ventas:z(),costo:z(),adm:z(),com:z(),amort:z(),fin:z(),imp:z()},ppto:{ventas:z(),ebitda:z()},caja:{saldoIni:null,cobros:z(),pagos:z(),impuestos:z(),bps:z(),financ:z()},bal:{cxc:z(),inv:z(),cxp:z(),deuda:z(),ac:z(),pc:z()}}}
 function fix(c){const b=blankEj('2026-01');c.ej=c.ej&&typeof c.ej==='object'?c.ej:{};
   for(const y in c.ej){const e=c.ej[y];e.inicio=/^\d{4}-\d{2}$/.test(e.inicio)?e.inicio:y+'-01';
     for(const g of['pl','ppto','caja','bal']){e[g]=e[g]||{};for(const k in b[g]){if(Array.isArray(b[g][k])){const a=Array.isArray(e[g][k])?e[g][k]:[];e[g][k]=Array.from({length:12},(_,i)=>typeof a[i]==='number'?a[i]:null)}else if(typeof e[g][k]!=='number')e[g][k]=null}}}
@@ -122,7 +122,7 @@ const mb=(e,i)=>has(e,i,'pl.ventas')&&has(e,i,'pl.costo')?n(V(e,'pl.ventas',i))-
 const ebitda=(e,i)=>{const m=mb(e,i);return m==null?null:m-n(V(e,'pl.adm',i))-n(V(e,'pl.com',i))};
 const neto=(e,i)=>{const x=ebitda(e,i);return x==null?null:x-n(V(e,'pl.amort',i))+n(V(e,'pl.fin',i))-n(V(e,'pl.imp',i))};
 const cajaIni=(e,i)=>i===0?e.caja.saldoIni:cajaFin(e,i-1);
-function cajaFin(e,i){let s=e.caja.saldoIni;if(s==null)return null;for(let k=0;k<=i;k++)s+=n(e.caja.cobros[k])-n(e.caja.pagos[k])-n(e.caja.impuestos[k])+n(e.caja.financ[k]);return s}
+function cajaFin(e,i){let s=e.caja.saldoIni;if(s==null)return null;for(let k=0;k<=i;k++)s+=n(e.caja.cobros[k])-n(e.caja.pagos[k])-n(e.caja.impuestos[k])-n(e.caja.bps[k])+n(e.caja.financ[k]);return s}
 const dso=(e,i)=>div(e.bal.cxc[i],e.pl.ventas[i])*30||null;
 const dio=(e,i)=>div(e.bal.inv[i],e.pl.costo[i])*30||null;
 const dpo=(e,i)=>div(e.bal.cxp[i],e.pl.costo[i])*30||null;
@@ -136,7 +136,7 @@ const RES=[{p:'pl.ventas',l:'Ventas netas'},{p:'pl.costo',l:'Costo de ventas'},{
  {p:'pl.amort',l:'Amortizaciones'},{p:'pl.fin',l:'Resultados financieros (+ ganancia / − pérdida)'},{p:'pl.imp',l:'IRAE'},{c:neto,l:'Resultado neto',b:1},
  {h:'Presupuesto'},{p:'ppto.ventas',l:'Ventas presupuestadas'},{c:(e,i)=>has(e,i,'pl.ventas')?pct(V(e,'pl.ventas',i)-n(V(e,'ppto.ventas',i)),V(e,'ppto.ventas',i)):null,l:'Desvío ventas %',f:'pct'},
  {p:'ppto.ebitda',l:'EBITDA presupuestado'},{c:(e,i)=>{const x=ebitda(e,i);return x==null||!has(e,i,'ppto.ebitda')?null:x-V(e,'ppto.ebitda',i)},l:'Desvío EBITDA'}];
-const CAJ=[{c:(e,i)=>i==='T'?e.caja.saldoIni:cajaIni(e,i),l:'Saldo inicial',si:1},{p:'caja.cobros',l:'Cobros a clientes'},{p:'caja.pagos',l:'Pagos a proveedores, sueldos y gastos'},{p:'caja.impuestos',l:'Pagos DGI / BPS'},{p:'caja.financ',l:'Financiamiento neto (+ préstamos / − cuotas)'},
+const CAJ=[{c:(e,i)=>i==='T'?e.caja.saldoIni:cajaIni(e,i),l:'Saldo inicial',si:1},{p:'caja.cobros',l:'Cobros a clientes'},{p:'caja.pagos',l:'Pagos a proveedores, sueldos y gastos'},{p:'caja.impuestos',l:'Pagos DGI'},{p:'caja.bps',l:'Pagos BPS'},{p:'caja.financ',l:'Financiamiento neto (+ préstamos / − cuotas)'},
  {c:(e,i)=>i==='T'?cajaFin(e,11):cajaFin(e,i),l:'Saldo final',b:1}];
 const BAL=[{p:'bal.cxc',l:'Créditos por ventas',nt:1},{p:'bal.inv',l:'Inventarios',nt:1},{p:'bal.cxp',l:'Deudas comerciales',nt:1},{p:'bal.deuda',l:'Deuda financiera',nt:1},{p:'bal.ac',l:'Activo corriente',nt:1},{p:'bal.pc',l:'Pasivo corriente',nt:1},
  {h:'Indicadores'},{c:(e,i)=>i==='T'?null:n(e.bal.cxc[i])+n(e.bal.inv[i])-n(e.bal.cxp[i])||null,l:'Capital de trabajo operativo',b:1},{c:(e,i)=>i==='T'?null:dso(e,i),l:'Días de cobro (DSO)',f:'d'},{c:(e,i)=>i==='T'?null:dio(e,i),l:'Días de inventario (DIO)',f:'d'},
