@@ -45,6 +45,9 @@ h3{font-size:18px;margin:0 0 10px;font-weight:600}
 .kpi i{font-style:normal;font-size:13px;color:var(--mut)}
 .up{color:var(--ok)!important}.dn{color:var(--cm)!important}
 .g2{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:28px}
+.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px}
+@media(max-width:980px){.g3{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.g3>:first-child{grid-column:1/-1}}
+@media(max-width:600px){.g3{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:860px){.g2{grid-template-columns:minmax(0,1fr)}}
 .fig{position:relative;min-height:300px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
 .lg{display:flex;gap:16px;font-size:13px;color:var(--mut);flex-wrap:wrap}.lg i{display:inline-block;width:12px;height:12px;margin-right:6px;vertical-align:-1px}
@@ -90,7 +93,7 @@ td.done{text-decoration:line-through;color:var(--mut)}
 <script>
 {
 const MES=['ene','feb','mar','abr','may','jun','jul','ago','set','oct','nov','dic'];
-const TABS=[['resumen','Resumen'],['resultados','Resultados'],['caja','Caja'],['balance','Capital de trabajo'],['vencimientos','Vencimientos'],['tareas','Tareas'],['empresa','Empresa y datos']];
+const TABS=[['resumen','Resumen'],['resultados','Resultados'],['caja','Caja'],['balance','Capital de trabajo'],['cobros','Cobros'],['vencimientos','Vencimientos'],['tareas','Tareas'],['empresa','Empresa y datos']];
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const z=()=>Array(12).fill(null);
@@ -104,7 +107,7 @@ function blankEj(inicio){return{inicio,pl:{ventas:z(),costo:z(),adm:z(),com:z(),
 function fix(c){const b=blankEj('2026-01');c.ej=c.ej&&typeof c.ej==='object'?c.ej:{};
   for(const y in c.ej){const e=c.ej[y];e.inicio=/^\d{4}-\d{2}$/.test(e.inicio)?e.inicio:y+'-01';
     for(const g of['pl','ppto','caja','bal']){e[g]=e[g]||{};for(const k in b[g]){if(Array.isArray(b[g][k])){const a=Array.isArray(e[g][k])?e[g][k]:[];e[g][k]=Array.from({length:12},(_,i)=>typeof a[i]==='number'?a[i]:null)}else if(typeof e[g][k]!=='number')e[g][k]=null}}}
-  c.venc=Array.isArray(c.venc)?c.venc:[];c.tareas=Array.isArray(c.tareas)?c.tareas:[];c.metas=Object.assign({ebitda:15,liquidez:1.2,dso:45,ventas:90},c.metas||{});
+  c.venc=Array.isArray(c.venc)?c.venc:[];c.cob=Array.isArray(c.cob)?c.cob:[];c.tareas=Array.isArray(c.tareas)?c.tareas:[];c.metas=Object.assign({ebitda:15,liquidez:1.2,dso:45,ventas:90},c.metas||{});
   c.nombre=String(c.nombre||'Sin nombre');c.grupo=c.grupo==='CEDE'||c.grupo==='NO CEDE'?c.grupo:'';c.moneda=String(c.moneda||'UYU');return c}
 
 let db=null,mode='none',co={},cur=null,Y=null,M=0,tab='resumen',dirty=new Set(),gone=new Set(),saving=false,tmr=null,ro=false,pend=false;
@@ -174,7 +177,7 @@ function render(){pend=false;header();const m=$('#main');const c=C();
   const V2={resumen,resultados:()=>{ROWS=RES;return`<h2>Estado de resultados del ejercicio</h2><p class="note">Importes en ${esc(c.moneda)} sin IVA. Escribí o pegá desde Excel (una fila o un bloque) sobre cualquier celda. Los costos y gastos van en positivo.</p>`+grid(RES,e)},
     caja:()=>{ROWS=CAJ;return`<h2>Flujo de caja mensual</h2><p class="note">Meses cerrados con lo real; los siguientes con lo proyectado. El saldo final arrastra al mes siguiente.</p>`+grid(CAJ,e)},
     balance:()=>{ROWS=BAL;return`<h2>Capital de trabajo e indicadores</h2><p class="note">Saldos al cierre de cada mes. Días calculados sobre ventas y costo del mes (×30).</p>`+grid(BAL,e)},
-    vencimientos,tareas,empresa};
+    cobros,vencimientos,tareas,empresa};
   m.innerHTML=bn+(V2[tab]||resumen)();if(tab==='resumen')charts()}
 
 function alerts(c,e){const a=[],i=M,ml=mlab(e,i);
@@ -185,6 +188,7 @@ function alerts(c,e){const a=[],i=M,ml=mlab(e,i);
   const l=liq(e,i);if(l!=null&&l<c.metas.liquidez)a.push(['r',`Liquidez corriente ${fm(l,'x')}, debajo de ${c.metas.liquidez}x.`]);
   const d=dso(e,i);if(d!=null&&d>c.metas.dso)a.push(['r',`Se cobra a ${fm(d,'d')}; la meta es ${c.metas.dso} días. Revisar cartera vencida.`]);
   const t=today(),lim=new Date();lim.setDate(lim.getDate()+7);const l7=lim.getFullYear()+'-'+String(lim.getMonth()+1).padStart(2,'0')+'-'+String(lim.getDate()).padStart(2,'0');
+  const ka=c.cob.filter(v=>v.estado!=='Cobrado'&&v.fecha&&v.fecha<t);if(ka.length)a.push(['r',`${ka.length} cobro(s) atrasado(s) por ${fm(ka.reduce((s,x)=>s+n(x.monto),0))}.`]);
   const vv=c.venc.filter(v=>v.estado!=='Pagado'&&v.fecha&&v.fecha<t).length;if(vv)a.push(['r',`${vv} vencimiento(s) atrasado(s) sin pagar.`]);
   const pr=c.venc.filter(v=>v.estado!=='Pagado'&&v.fecha&&v.fecha>=t&&v.fecha<=l7).length;if(pr)a.push(['',`${pr} vencimiento(s) en los próximos 7 días.`]);
   const tp=c.tareas.filter(x=>!x.hecha).length;if(tp)a.push(['',`${tp} tarea(s) abierta(s).`]);
@@ -197,6 +201,7 @@ function resumen(){const c=C(),e=E(),i=M,ml=mlab(e,i);
   const ttl=ve==null?`${ml}: faltan cargar las ventas del mes`:`${ml} cerró con ventas de ${fm(ve)}`+(dv!=null?` (${dv>=0?'+':''}${fm(dv,'pct')} vs presupuesto)`:'')+(cf!=null?` y caja de ${fm(cf)}`:'');
   const k=(l,v,s,cl)=>`<div class="kpi"><b>${l}</b><span>${esc(v||'—')}</span><i class="${cl||''}">${s}</i></div>`;
   const al=alerts(c,e);
+  const srt=(a,b)=>(a.fecha||'9').localeCompare(b.fecha||'9')||n(b.monto)-n(a.monto);const kx=c.cob.filter(v=>v.estado!=='Cobrado').sort(srt).slice(0,6);
   const nx=c.venc.filter(v=>v.estado!=='Pagado').sort((a,b)=>(a.fecha||'9').localeCompare(b.fecha||'9')).slice(0,6);
   return`<h2>${esc(ttl)}</h2><p class="note">${esc(c.nombre)}${c.rut?' · RUT '+esc(c.rut):''} · importes en ${esc(c.moneda)} · DGI ${esc(c.grupo||'grupo sin definir')}</p>
   <div class="kpis">${k('Ventas del mes',fm(ve),dv==null?'sin presupuesto':esc((dv>=0?'+':'')+fm(dv,'pct'))+' vs presupuesto',dv==null?'':dv>=0?'up':'dn')}
@@ -207,7 +212,8 @@ function resumen(){const c=C(),e=E(),i=M,ml=mlab(e,i);
   ${k('Liquidez corriente',fm(liq(e,i),'x'),debEb(e,i)==null?'':'deuda/EBITDA '+esc(fm(debEb(e,i),'x')),liq(e,i)==null?'':liq(e,i)>=c.metas.liquidez?'up':'dn')}</div>
   <div class="g2"><div><h3>Ventas reales y presupuesto</h3><div class="lg"><span><i style="background:var(--pr)"></i>Real</span><span><i style="background:var(--cm);height:3px"></i>Presupuesto</span></div><div class="fig" id="f1"><svg></svg></div></div>
   <div><h3>Saldo de caja al cierre de cada mes</h3><div class="lg"><span><i style="background:var(--pr);height:3px"></i>Hasta ${esc(ml)}</span><span>- - - Proyección</span></div><div class="fig" id="f2"><svg></svg></div></div></div>
-  <div class="g2" style="margin-top:26px"><div><h3>Qué atender</h3><ul class="al">${al.map(([c2,t])=>`<li class="${c2}">${esc(t)}</li>`).join('')}</ul></div>
+  <div class="g3" style="margin-top:26px"><div><h3>Qué atender</h3><ul class="al">${al.map(([c2,t])=>`<li class="${c2}">${esc(t)}</li>`).join('')}</ul></div>
+  <div><h3>Próximos cobros</h3>${kx.length?`<ul class="al">${kx.map(v=>`<li class="${v.fecha&&v.fecha<today()?'r':'g'}"><span><b>${esc(v.fecha?v.fecha.split('-').reverse().join('/'):'sin fecha')}</b> · ${esc(v.cliente)}${v.concepto?' – '+esc(v.concepto):''}${v.monto!=null?' · '+esc(fm(v.monto)):''}</span></li>`).join('')}</ul>`:'<p class="note">No hay cobros pendientes. Cargalos en la pestaña Cobros.</p>'}</div>
   <div><h3>Próximos vencimientos</h3>${nx.length?`<ul class="al">${nx.map(v=>`<li class="${v.fecha&&v.fecha<today()?'r':''}"><span><b>${esc(v.fecha?v.fecha.split('-').reverse().join('/'):'sin fecha')}</b> · ${esc(v.concepto)}${v.monto!=null?' · '+esc(fm(v.monto)):''}</span></li>`).join('')}</ul>`:'<p class="note">No hay vencimientos pendientes. Cargalos en la pestaña Vencimientos.</p>'}</div></div>`}
 
 let ros=[];
@@ -245,6 +251,13 @@ function vencimientos(){const c=C();const l=c.venc.slice().sort((a,b)=>(a.fecha|
   <div class="scroll"><table class="list stack"><thead><tr><th>Fecha</th><th>Concepto</th><th>Organismo</th><th>Monto</th><th>Estado</th><th></th></tr></thead><tbody>
   ${l.map(v=>`<tr${v.estado!=='Pagado'&&v.fecha&&v.fecha<t?' style="box-shadow:inset 4px 0 var(--cm)"':''}><td><input type="date" data-v="${esc(v.id)}" data-f="fecha" value="${esc(v.fecha||'')}" aria-label="Fecha"></td><td><input data-v="${esc(v.id)}" data-f="concepto" value="${esc(v.concepto)}" aria-label="Concepto"></td><td><input data-v="${esc(v.id)}" data-f="org" value="${esc(v.org)}" aria-label="Organismo" style="max-width:130px"></td>
    <td><input inputmode="decimal" data-v="${esc(v.id)}" data-f="monto" value="${esc(fm(v.monto))}" aria-label="Monto" style="max-width:140px;text-align:right"></td><td><select data-v="${esc(v.id)}" data-f="estado" aria-label="Estado">${['Pendiente','Pagado'].map(o=>`<option${v.estado===o?' selected':''}>${o}</option>`).join('')}</select></td><td><button class="del" data-a="vDel" data-id="${esc(v.id)}" type="button" aria-label="Eliminar">✕</button></td></tr>`).join('')||'<tr><td colspan="6" class="note">Sin vencimientos cargados.</td></tr>'}</tbody></table></div>`}
+function cobros(){const c=C();const l=c.cob.slice().sort((a,b)=>(a.fecha||'9').localeCompare(b.fecha||'9')||n(b.monto)-n(a.monto));const t=today();
+  const pend=c.cob.filter(v=>v.estado!=='Cobrado'),tot=pend.reduce((s,x)=>s+n(x.monto),0),atr=pend.filter(v=>v.fecha&&v.fecha<t).reduce((s,x)=>s+n(x.monto),0),sf=pend.filter(v=>!v.fecha).reduce((s,x)=>s+n(x.monto),0);
+  return`<h2>Agenda de cobros</h2><p class="note">Pendiente ${esc(fm(tot))} · atrasado ${esc(fm(atr))} · sin fecha comprometida ${esc(fm(sf))}. Los atrasados se marcan en rojo.</p>
+  <div class="row"><button class="pri" data-a="kAdd" type="button">+ Agregar cobro</button><button data-a="kClean" type="button">Quitar cobrados</button></div>
+  <div class="scroll"><table class="list stack"><thead><tr><th>Fecha prevista</th><th>Cliente / obra</th><th>Concepto</th><th>Monto</th><th>Estado</th><th></th></tr></thead><tbody>
+  ${l.map(v=>`<tr${v.estado!=='Cobrado'&&v.fecha&&v.fecha<t?' style="box-shadow:inset 4px 0 var(--cm)"':''}><td><input type="date" data-k="${esc(v.id)}" data-f="fecha" value="${esc(v.fecha||'')}" aria-label="Fecha prevista"></td><td><input data-k="${esc(v.id)}" data-f="cliente" value="${esc(v.cliente)}" aria-label="Cliente u obra" style="max-width:190px"></td><td><input data-k="${esc(v.id)}" data-f="concepto" value="${esc(v.concepto)}" aria-label="Concepto"></td>
+   <td><input inputmode="decimal" data-k="${esc(v.id)}" data-f="monto" value="${esc(fm(v.monto))}" aria-label="Monto" style="max-width:140px;text-align:right"></td><td><select data-k="${esc(v.id)}" data-f="estado" aria-label="Estado">${['Pendiente','Cobrado'].map(o=>`<option${v.estado===o?' selected':''}>${o}</option>`).join('')}</select></td><td><button class="del" data-a="kDel" data-id="${esc(v.id)}" type="button" aria-label="Eliminar">✕</button></td></tr>`).join('')||'<tr><td colspan="6" class="note">Sin cobros cargados.</td></tr>'}</tbody></table></div>`}
 function tareas(){const c=C();const l=c.tareas.slice().sort((a,b)=>(a.hecha-b.hecha)||(a.fecha||'9').localeCompare(b.fecha||'9'));
   return`<h2>Tareas del área de finanzas</h2><p class="note">Pendientes de cierre, pedidos de información, gestiones con bancos y auditoría.</p>
   <div class="row"><button class="pri" data-a="tAdd" type="button">+ Agregar tarea</button></div>
@@ -301,6 +314,9 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-a]');if(
   else if(a==='vAdd'){c.venc.push({id:uid(),fecha:'',concepto:'',org:'',monto:null,estado:'Pendiente'});touch();render();const ins=document.querySelectorAll('input[data-f="fecha"][value=""]');ins.length&&ins[0].focus()}
   else if(a==='vTip'){const e=E(),lab=mlab(e,M),per=perYM(e,M);TIP.forEach(([o,t])=>{const d=o==='DGI';c.venc.push(Object.assign({id:uid(),fecha:d?dgiFecha(c.grupo,per):'',concepto:t+' – período '+lab,org:o,monto:null,estado:'Pendiente'},d?{auto:'dgi',per}:{}))});touch();render()}
   else if(a==='vClean'){c.venc=c.venc.filter(v=>v.estado!=='Pagado');touch();render()}
+  else if(a==='kAdd'){c.cob.push({id:uid(),fecha:'',cliente:'',concepto:'',monto:null,estado:'Pendiente'});touch();render();const ins=document.querySelectorAll('input[data-k][data-f="cliente"][value=""]');ins.length&&ins[0].focus()}
+  else if(a==='kClean'){c.cob=c.cob.filter(v=>v.estado!=='Cobrado');touch();render()}
+  else if(a==='kDel'){c.cob=c.cob.filter(v=>v.id!==b.dataset.id);touch();render()}
   else if(a==='vDel'){c.venc=c.venc.filter(v=>v.id!==b.dataset.id);touch();render()}
   else if(a==='tAdd'){c.tareas.push({id:uid(),txt:'',resp:'',fecha:'',hecha:false});touch();render();const ins=document.querySelectorAll('input[data-f="txt"][value=""]');ins.length&&ins[0].focus()}
   else if(a==='tDel'){c.tareas=c.tareas.filter(v=>v.id!==b.dataset.id);touch();render()}
@@ -310,6 +326,7 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-a]');if(
     if(a==='delE'){delete c.ej[Y];if(!Object.keys(c.ej).length){const y=String(new Date().getFullYear());c.ej[y]=blankEj(y+'-01')}touch();pick(cur)}else{gone.add(cur);delete co[cur];pick(Object.keys(co)[0]||null);flush()}render()}});
 document.addEventListener('input',ev=>{const t=ev.target,c=C();if(!c)return;
   if(t.dataset.p){const e=E(),v=parse(t.value);if(t.dataset.i==null)e.caja.saldoIni=v;else get(e,t.dataset.p)[+t.dataset.i]=v;refresh();touch()}
+  else if(t.dataset.k){const v=c.cob.find(x=>x.id===t.dataset.k);if(v){v[t.dataset.f]=t.dataset.f==='monto'?parse(t.value):t.value;touch()}}
   else if(t.dataset.v){const v=c.venc.find(x=>x.id===t.dataset.v);if(v){v[t.dataset.f]=t.dataset.f==='monto'?parse(t.value):t.value;touch()}}
   else if(t.dataset.t){const x=c.tareas.find(q=>q.id===t.dataset.t);if(x){x[t.dataset.f]=t.type==='checkbox'?t.checked:t.value;touch();if(t.type==='checkbox')render()}}
   else if(t.dataset.e){c[t.dataset.e]=t.value;if(t.dataset.e==='grupo'){recalcDGI(c);const m=$('#gm');if(m)m.textContent=c.grupo?'Fechas DGI pendientes actualizadas según '+c.grupo+'.':'Sin grupo: las fechas DGI quedan para completar a mano.'}touch()}
