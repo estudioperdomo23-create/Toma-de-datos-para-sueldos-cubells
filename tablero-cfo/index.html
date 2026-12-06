@@ -118,7 +118,7 @@ const mlab=(e,i)=>{const[y,m]=e.inicio.split('-').map(Number);const d=new Date(y
 const div=(a,b)=>a==null||!b?null:a/b;
 
 /* cálculos */
-const mb=(e,i)=>has(e,i,'pl.ventas')?n(V(e,'pl.ventas',i))-n(V(e,'pl.costo',i)):null;
+const mb=(e,i)=>has(e,i,'pl.ventas')&&has(e,i,'pl.costo')?n(V(e,'pl.ventas',i))-n(V(e,'pl.costo',i)):null;
 const ebitda=(e,i)=>{const m=mb(e,i);return m==null?null:m-n(V(e,'pl.adm',i))-n(V(e,'pl.com',i))};
 const neto=(e,i)=>{const x=ebitda(e,i);return x==null?null:x-n(V(e,'pl.amort',i))+n(V(e,'pl.fin',i))-n(V(e,'pl.imp',i))};
 const cajaIni=(e,i)=>i===0?e.caja.saldoIni:cajaFin(e,i-1);
@@ -200,10 +200,10 @@ function resumen(){const c=C(),e=E(),i=M,ml=mlab(e,i);
   const nx=c.venc.filter(v=>v.estado!=='Pagado').sort((a,b)=>(a.fecha||'9').localeCompare(b.fecha||'9')).slice(0,6);
   return`<h2>${esc(ttl)}</h2><p class="note">${esc(c.nombre)}${c.rut?' · RUT '+esc(c.rut):''} · importes en ${esc(c.moneda)}</p>
   <div class="kpis">${k('Ventas del mes',fm(ve),dv==null?'sin presupuesto':esc((dv>=0?'+':'')+fm(dv,'pct'))+' vs presupuesto',dv==null?'':dv>=0?'up':'dn')}
-  ${k('EBITDA del mes',fm(eb),me==null?'':'margen '+esc(fm(me,'pct'))+' · meta '+esc(c.metas.ebitda)+' %',me==null?'':me>=c.metas.ebitda?'up':'dn')}
+  ${k('EBITDA del mes',fm(eb),eb==null?'falta cargar el costo de ventas':me==null?'':'margen '+esc(fm(me,'pct'))+' · meta '+esc(c.metas.ebitda)+' %',me==null?'':me>=c.metas.ebitda?'up':'dn')}
   ${k('Resultado neto acumulado',fm(acum),'ejercicio hasta '+esc(ml))}
   ${k('Caja al cierre',fm(cf),mn==null?'cargar saldo inicial':'mínimo proyectado '+esc(fm(mn))+' en '+esc(mlab(e,mm)),mn!=null&&mn<0?'dn':'')}
-  ${k('Ciclo de caja',fm(ciclo(e,i),'d'),dso(e,i)==null?'cargar capital de trabajo':'cobro '+esc(fm(dso(e,i),'d'))+' · pago '+esc(fm(dpo(e,i),'d')))}
+  ${k('Ciclo de caja',fm(ciclo(e,i),'d'),dso(e,i)==null?'cargar capital de trabajo':'cobro '+esc(fm(dso(e,i),'d'))+(dpo(e,i)==null?'':' · pago '+esc(fm(dpo(e,i),'d'))))}
   ${k('Liquidez corriente',fm(liq(e,i),'x'),debEb(e,i)==null?'':'deuda/EBITDA '+esc(fm(debEb(e,i),'x')),liq(e,i)==null?'':liq(e,i)>=c.metas.liquidez?'up':'dn')}</div>
   <div class="g2"><div><h3>Ventas reales y presupuesto</h3><div class="lg"><span><i style="background:var(--pr)"></i>Real</span><span><i style="background:var(--cm);height:3px"></i>Presupuesto</span></div><div class="fig" id="f1"><svg></svg></div></div>
   <div><h3>Saldo de caja al cierre de cada mes</h3><div class="lg"><span><i style="background:var(--pr);height:3px"></i>Hasta ${esc(ml)}</span><span>- - - Proyección</span></div><div class="fig" id="f2"><svg></svg></div></div></div>
