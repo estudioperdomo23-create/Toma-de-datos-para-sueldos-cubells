@@ -63,6 +63,12 @@ class Rango {
   }
 }
 Rango.prototype.setFormula = function (f) { this.h.set(this.f, this.c, f); return this; };
+Rango.prototype.uncheck = function () {
+  for (let i = 0; i < this.nf; i++) for (let j = 0; j < this.nc; j++) {
+    if (this.h.get(this.f + i, this.c + j) === true) this.h.set(this.f + i, this.c + j, false);
+  }
+  return this;
+};
 Rango.prototype.clearContent = function () {
   for (let i = 0; i < this.nf; i++) for (let j = 0; j < this.nc; j++) this.h.set(this.f + i, this.c + j, '');
   return this;

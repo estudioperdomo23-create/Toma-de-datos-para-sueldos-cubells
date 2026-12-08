@@ -116,10 +116,12 @@ Para que salgan completos:
 
 Las obras "Otra" salen sin centro de costos (hay que asignarlo a mano) y las horas extra no van.
 
-**Presentismo Mes Completo (columna M):** en la quincena que termina el último día del mes, lleva
-un **1** quien trabajó todas las horas normales del mes (sus horas en obras de las dos quincenas,
-sin horas extra, llegan a lunes a jueves 9 h y viernes 8 h del mes, sin feriados). Va solo en la
-planilla de su obra con más horas en la quincena.
+**Presentismo Mes Completo (columna M, C112):** en la quincena que termina el último día del mes,
+cada trabajador con horas en el mes lleva **1** repartido entre sus obras según las horas de las
+dos quincenas (sin horas extra), con 2 decimales que siempre suman 1,00 (por ejemplo 0,63 y 0,37).
+Si estuvo en una obra solo en la primera quincena, esa obra lleva un renglón con solo el C112.
+Para quitárselo a alguien un mes, tildar **Sin presentismo este mes** (Trabajadores, columna J);
+**Pasar a la quincena siguiente** destilda esas casillas al empezar el mes nuevo.
 
 ## Enviar el pedido de horas desde el celular
 

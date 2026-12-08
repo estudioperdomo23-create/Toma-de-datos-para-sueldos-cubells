@@ -337,25 +337,24 @@ function resumir(respuestas, trabajadoresActivos, esperadas, infoObras, tope) {
  * respuestas: [{trabajador, obra, horas}] de la quincena (los de FILA_EXTRA no van).
  * infoTrabajadores: {nombre: {numero, siempre20}}; infoObras: {obra: {centro, viatico60, sinViatico}}.
  * tope: días hábiles de la quincena (máximo de descanso pago y de viático por trabajador).
- * mesCompleto: nombres de quienes cobran Presentismo Mes Completo (C112 = 1, solo en su obra con más horas).
+ * presentismo: Presentismo Mes Completo ya repartido, {nombre: {obra: valor}} (ver repartirPresentismo).
+ *   Una obra donde el trabajador estuvo solo en la primera quincena lleva un renglón con solo el C112.
  * Devuelve [{obra, centro, filas: [[nº, nombre, C102..C518]], avisos: []}] ordenado por obra.
  */
-function armarJornales(respuestas, infoTrabajadores, infoObras, tope, mesCompleto) {
+function armarJornales(respuestas, infoTrabajadores, infoObras, tope, presentismo) {
   var dias = diasPorTrabajador(respuestas, infoObras, tope == null ? Infinity : tope);
-  // Obra con más horas de cada trabajador en la quincena (empate: la primera por nombre)
-  var obraPrincipal = Object.create(null);
-  Object.keys(dias).forEach(function (n) {
-    obraPrincipal[n] = Object.keys(dias[n]).sort(function (a, b) {
-      return (dias[n][b].horas - dias[n][a].horas) || compararTexto(a, b);
-    })[0];
-  });
-  var conMesCompleto = Object.create(null);
-  (mesCompleto || []).forEach(function (n) { conMesCompleto[n] = true; });
+  presentismo = presentismo || {};
   var porObra = Object.create(null);
   respuestas.forEach(function (r) {
     if (r.obra === FILA_EXTRA || !(r.horas > 0)) return;
     var o = porObra[r.obra] = porObra[r.obra] || Object.create(null);
     o[r.trabajador] = (o[r.trabajador] || 0) + r.horas;
+  });
+  Object.keys(presentismo).forEach(function (n) {
+    Object.keys(presentismo[n]).forEach(function (obra) {
+      var o = porObra[obra] = porObra[obra] || Object.create(null);
+      if (!(n in o)) o[n] = 0;
+    });
   });
   return Object.keys(porObra).sort(compararTexto).map(function (obra) {
     var io = infoObras[obra] || {};
@@ -365,6 +364,12 @@ function armarJornales(respuestas, infoTrabajadores, infoObras, tope, mesComplet
       var it = infoTrabajadores[nombre] || {};
       if (!it.numero) avisos.push(nombre + ' no tiene Nº de funcionario');
       var h = redondear(porObra[obra][nombre]);
+      var pm = (presentismo[nombre] || {})[obra];
+      var c112 = pm ? pm : '';
+      if (!h) {
+        // Solo presentismo del mes (estuvo en esta obra en la primera quincena)
+        return [it.numero || '', nombre, '', '', '', '', '', '', '', '', '', '', c112, '', '', '', ''];
+      }
       var d = dias[nombre][obra];
       var viatico = io.sinViatico ? '' : d.viatico;
       var al60 = !!io.viatico60 && !it.siempre20;
@@ -377,7 +382,7 @@ function armarJornales(respuestas, infoTrabajadores, infoObras, tope, mesComplet
         redondear(h / HORAS_JORNADA), // C152 Tickets Alimentación
         h,                         // C111 Presentismo Semanal
         h, h, h,                   // C115 Ropa, C114 Transporte, C116 Herramientas
-        conMesCompleto[nombre] && obraPrincipal[nombre] === obra ? 1 : '', // C112 Presentismo Mes Completo
+        c112,                      // C112 Presentismo Mes Completo
         '', '', '', ''];           // I601, I651, C649, C518
     });
     return { obra: obra, centro: io.centro || '', filas: filas, avisos: avisos };
@@ -391,10 +396,6 @@ function esFinDeMes(iso) {
   return d.getDate() === 1;
 }
 
-/**
- * Quiénes trabajaron todas las horas posibles del mes: horas en obras (sin horas extra) de todas
- * las respuestas del mes >= horas normales del mes.
- */
 /**
  * Control de obras del mes: cada obra activa tiene que tener al menos MINIMO_HORAS_OBRA_MES horas
  * en el mes (sin horas extra). Devuelve las que no llegan: [{obra, horas}] ordenado por obra.
@@ -410,13 +411,38 @@ function obrasSinHorasDelMes(respuestasMes, obras) {
     .filter(function (o) { return o.horas < MINIMO_HORAS_OBRA_MES; });
 }
 
-function trabajadoresMesCompleto(respuestasMes, horasDelMes) {
+/**
+ * Presentismo Mes Completo (C112): a cada trabajador con horas en el mes (sin horas extra), salvo los
+ * excluidos, le toca 1 repartido entre sus obras según las horas de las dos quincenas, con 2 decimales.
+ * Los centésimos se reparten por mayor resto, así la suma de cada trabajador es exactamente 1.
+ * Devuelve {nombre: {obra: valor}}.
+ */
+function repartirPresentismo(respuestasMes, excluidos) {
+  var fuera = Object.create(null);
+  (excluidos || []).forEach(function (n) { fuera[n] = true; });
   var horas = Object.create(null);
   respuestasMes.forEach(function (r) {
-    if (r.obra === FILA_EXTRA) return;
-    horas[r.trabajador] = (horas[r.trabajador] || 0) + r.horas;
+    if (r.obra === FILA_EXTRA || !(r.horas > 0) || fuera[r.trabajador]) return;
+    var t = horas[r.trabajador] = horas[r.trabajador] || Object.create(null);
+    t[r.obra] = (t[r.obra] || 0) + r.horas;
   });
-  return Object.keys(horas).filter(function (n) { return horas[n] >= horasDelMes - 0.01; }).sort(compararTexto);
+  var salida = Object.create(null);
+  Object.keys(horas).forEach(function (n) {
+    var obras = Object.keys(horas[n]);
+    var total = obras.reduce(function (s, o) { return s + horas[n][o]; }, 0);
+    var cent = Object.create(null);
+    var restos = obras.map(function (o) {
+      var cuota = horas[n][o] * 100 / total;
+      cent[o] = Math.floor(cuota + 1e-9);
+      return { obra: o, resto: cuota - cent[o], horas: horas[n][o] };
+    });
+    var faltan = 100 - obras.reduce(function (s, o) { return s + cent[o]; }, 0);
+    restos.sort(function (a, b) { return (b.resto - a.resto) || (b.horas - a.horas) || compararTexto(a.obra, b.obra); });
+    for (var i = 0; i < faltan; i++) cent[restos[i].obra]++;
+    salida[n] = Object.create(null);
+    obras.forEach(function (o) { if (cent[o]) salida[n][o] = cent[o] / 100; });
+  });
+  return salida;
 }
 
 function compararTexto(a, b) { return String(a).localeCompare(String(b), 'es'); }
@@ -520,6 +546,8 @@ function instalar() {
   trab.getRange('G2:G300').setNumberFormat('@');
   if (!trab.getRange('H1').getValue()) trab.getRange('H1:I1').setValues([['Nº funcionario', 'Viático siempre 20%']]).setFontWeight('bold');
   trab.getRange('I2:I300').insertCheckboxes();
+  if (!trab.getRange('J1').getValue()) trab.getRange('J1').setValue('Sin presentismo este mes').setFontWeight('bold');
+  trab.getRange('J2:J300').insertCheckboxes();
   trab.setColumnWidth(1, 220); trab.setColumnWidth(5, 300); trab.setColumnWidth(6, 150);
 
   asegurarHoja(HOJA.RESPUESTAS, ['Enviado', 'Quincena desde', 'Quincena hasta', 'Trabajador', 'Obra', 'Horas']);
@@ -788,6 +816,9 @@ function pasarQuincenaSiguiente() {
   var h = hoja(HOJA.CONFIG);
   h.getRange(CFG.DESDE, 2).setValue(isoAFecha(q.desde));
   h.getRange(CFG.HASTA, 2).setValue(isoAFecha(q.hasta));
+  // Mes nuevo: se destildan las casillas "Sin presentismo este mes"
+  var trab = hoja(HOJA.TRABAJADORES);
+  if (esFinDeMes(cfg.hasta) && trab.getRange('J1').getValue()) trab.getRange('J2:J300').uncheck();
   actualizarResumen();
 }
 
@@ -975,19 +1006,20 @@ function generarJornales() {
   var infoTrabajadores = Object.create(null);
   datosDeHoja(HOJA.TRABAJADORES).forEach(function (r) {
     var nombre = String(r[0]).trim();
-    if (nombre) infoTrabajadores[nombre] = { numero: r[7] === '' || r[7] == null ? '' : r[7], siempre20: r[8] === true };
+    if (nombre) infoTrabajadores[nombre] = { numero: r[7] === '' || r[7] == null ? '' : r[7], siempre20: r[8] === true, sinPresentismo: r[9] === true };
   });
-  // Presentismo Mes Completo: solo en la quincena que cierra el mes
-  var mesCompleto = [], textoMes = '';
+  // Presentismo Mes Completo: solo en la quincena que cierra el mes, a todos salvo los tildados
+  var presentismo = null, textoMes = '';
   if (esFinDeMes(cfg.hasta)) {
-    var inicioMes = cfg.hasta.slice(0, 8) + '01';
-    var horasDelMes = horasEsperadas(inicioMes, cfg.hasta, cfg.feriados);
-    mesCompleto = trabajadoresMesCompleto(respuestasDelMes(cfg), horasDelMes);
-    textoMes = '<p><b>Presentismo Mes Completo</b> (horas normales del mes: ' + horasDelMes + '): ' +
-      (mesCompleto.length ? escaparHtml(mesCompleto.join(', ')) : 'nadie llegó a las horas del mes') + '.</p>' +
+    var excluidos = Object.keys(infoTrabajadores).filter(function (n) { return infoTrabajadores[n].sinPresentismo; });
+    presentismo = repartirPresentismo(respuestasDelMes(cfg), excluidos);
+    var conPresentismo = Object.keys(presentismo).length;
+    textoMes = '<p><b>Presentismo Mes Completo (C112):</b> ' + conPresentismo +
+      (conPresentismo === 1 ? ' trabajador' : ' trabajadores') + ', repartido según las horas del mes en cada obra (total 1 por trabajador).' +
+      (excluidos.length ? ' Sin presentismo este mes: ' + escaparHtml(excluidos.sort(compararTexto).join(', ')) + '.' : '') + '</p>' +
       htmlControlObras_(cfg);
   }
-  var jornales = armarJornales(respuestasDeQuincena(cfg), infoTrabajadores, infoObras(), cfg.diasHabiles, mesCompleto);
+  var jornales = armarJornales(respuestasDeQuincena(cfg), infoTrabajadores, infoObras(), cfg.diasHabiles, presentismo);
   if (!jornales.length) {
     SpreadsheetApp.getUi().alert('Todavía no hay respuestas para la quincena del ' + isoATexto(cfg.desde) + ' al ' + isoATexto(cfg.hasta) + '.');
     return;

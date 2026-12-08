@@ -342,7 +342,9 @@ test('generar los archivos JORNAL desde la planilla', () => {
   const v = mov.valores();
   assert.deepStrictEqual(v[0].slice(0, 4), ['2', '', 'C102', 'C106']); // A1 siempre "2"; el centro (10) va en el nombre
   assert.deepStrictEqual(v[1].slice(0, 3), ['', 'Nombre', 'Horas Normales          ']);
-  assert.deepStrictEqual(v[2], [101, 'Juan Pérez', 18, '', 2, '', 2, 2.25, 18, 18, 18, 18, '', '', '', '', '']);
+  // Fin de mes: presentismo repartido por horas (18 y 78 de 96 h): 0,19 + 0,81 = 1
+  assert.deepStrictEqual(v[2], [101, 'Juan Pérez', 18, '', 2, '', 2, 2.25, 18, 18, 18, 18, 0.19, '', '', '', '']);
+  assert.strictEqual(creados[0].hoja.valores()[2][12], 0.81);
   assert.match(dialogos.at(-1)[1], /export\?format=xlsx/);
 });
 
@@ -396,49 +398,59 @@ test('JORNAL: el caso de la oficina (10 h en Gala, Selenza y Chacho)', () => {
   ]);
 });
 
-test('Presentismo Mes Completo en la quincena que cierra el mes', () => {
+test('Presentismo Mes Completo: 1 repartido por horas del mes, 2 decimales, suma exacta', () => {
+  const r = (mes, fuera) => JSON.parse(JSON.stringify(G.repartirPresentismo(mes, fuera)));
   assert.strictEqual(G.esFinDeMes('2026-10-31'), true);
   assert.strictEqual(G.esFinDeMes('2026-10-15'), false);
-  assert.strictEqual(G.esFinDeMes('2028-02-29'), true);
-  // Octubre 2026: 1-15 = 97 h, 16-31 = 96 h -> 193 h
-  assert.strictEqual(G.horasEsperadas('2026-10-01', '2026-10-31', []), 193);
-  const mes = [
-    { trabajador: 'Ana', obra: 'Summit', horas: 97 }, { trabajador: 'Ana', obra: 'Summit', horas: 60 },
-    { trabajador: 'Ana', obra: 'Gala', horas: 36 },
-    { trabajador: 'Beto', obra: 'Summit', horas: 97 }, { trabajador: 'Beto', obra: 'Summit', horas: 90 },
-    { trabajador: 'Beto', obra: 'Horas extra', horas: 10 } // las extra no cuentan
-  ];
-  assert.deepStrictEqual(Array.from(G.trabajadoresMesCompleto(mes, 193)), ['Ana']);
-
-  // Va un 1 en C112 solo en la obra con más horas de la quincena
-  const quincena = [{ trabajador: 'Ana', obra: 'Summit', horas: 60 }, { trabajador: 'Ana', obra: 'Gala', horas: 36 },
-    { trabajador: 'Beto', obra: 'Summit', horas: 90 }];
-  const j = JSON.parse(JSON.stringify(G.armarJornales(quincena, {}, { Gala: {}, Summit: {} }, 11, ['Ana'])));
-  const c112 = (obra, n) => j.find(x => x.obra === obra).filas.find(f => f[1] === n)[12];
-  assert.deepStrictEqual([c112('Summit', 'Ana'), c112('Gala', 'Ana'), c112('Summit', 'Beto')], [1, '', '']);
+  // 60 h en Selenza y 36 h en Chacho (las dos quincenas); las extra no cuentan
+  assert.deepStrictEqual(r([
+    { trabajador: 'Ana', obra: 'Selenza', horas: 40 }, { trabajador: 'Ana', obra: 'Selenza', horas: 20 },
+    { trabajador: 'Ana', obra: 'Chacho', horas: 36 }, { trabajador: 'Ana', obra: 'Horas extra', horas: 9 }
+  ]), { Ana: { Selenza: 0.63, Chacho: 0.37 } });
+  // Tres obras iguales: 0,34 + 0,33 + 0,33 = 1 (nunca 0,99)
+  const tres = r([{ trabajador: 'Beto', obra: 'A', horas: 10 }, { trabajador: 'Beto', obra: 'B', horas: 10 }, { trabajador: 'Beto', obra: 'C', horas: 10 }]);
+  assert.deepStrictEqual(tres, { Beto: { A: 0.34, B: 0.33, C: 0.33 } });
+  // Una sola obra: 1
+  assert.deepStrictEqual(r([{ trabajador: 'Caro', obra: 'Gala', horas: 5 }]), { Caro: { Gala: 1 } });
+  // Excluidos ("Sin presentismo este mes") no llevan
+  assert.deepStrictEqual(r([{ trabajador: 'Caro', obra: 'Gala', horas: 5 }, { trabajador: 'Dani', obra: 'Gala', horas: 5 }], ['Dani']), { Caro: { Gala: 1 } });
+  // La suma siempre da exactamente 1, con cualquier reparto
+  for (let k = 1; k < 40; k++) {
+    const x = r([{ trabajador: 'E', obra: 'A', horas: k }, { trabajador: 'E', obra: 'B', horas: 3 * k + 1 }, { trabajador: 'E', obra: 'C', horas: 7 }]).E;
+    assert.strictEqual(Math.round(Object.values(x).reduce((s, v) => s + v, 0) * 100), 100);
+  }
 });
 
-test('generar JORNAL a fin de mes pone el presentismo del mes', () => {
+test('JORNAL de fin de mes: presentismo en todas las obras del mes y casilla para quitarlo', () => {
   const { ctx, hoja, dialogos, creados } = prepararLibro();
   const cfg = hoja('Configuración');
-  // Primera quincena de octubre
+  assert.strictEqual(hoja('Trabajadores').getRange('J1').getValue(), 'Sin presentismo este mes');
+  // Primera quincena: Juan en Carrasco, Ana en Pocitos
   cfg.getRange('B2').setValue(ctx.isoAFecha('2026-10-01'));
   cfg.getRange('B3').setValue(ctx.isoAFecha('2026-10-15'));
-  ctx.guardarRespuesta({ trabajador: 'Juan Pérez', items: [{ obra: 'Edificio Pocitos', horas: 97 }] });
-  ctx.guardarRespuesta({ trabajador: 'Ana Gómez', items: [{ obra: 'Edificio Pocitos', horas: 80 }] });
-  ctx.generarJornales(); // primera quincena: no va
+  ctx.guardarRespuesta({ trabajador: 'Juan Pérez', items: [{ obra: 'Casa Carrasco', horas: 30 }] });
+  ctx.guardarRespuesta({ trabajador: 'Ana Gómez', items: [{ obra: 'Edificio Pocitos', horas: 97 }] });
+  ctx.generarJornales(); // primera quincena: sin C112
+  assert.ok(creados.every(c => c.hoja.valores().slice(2).every(f => f[12] === '')));
   assert.doesNotMatch(dialogos.at(-1)[1], /Presentismo Mes Completo/);
-  assert.strictEqual(creados.at(-1).hoja.valores()[2][12], '');
-  // Segunda quincena
+  // Segunda quincena: los dos solo en Pocitos; Ana sin presentismo este mes
   cfg.getRange('B2').setValue(ctx.isoAFecha('2026-10-16'));
   cfg.getRange('B3').setValue(ctx.isoAFecha('2026-10-31'));
-  ctx.guardarRespuesta({ trabajador: 'Juan Pérez', items: [{ obra: 'Edificio Pocitos', horas: 96 }] });
+  ctx.guardarRespuesta({ trabajador: 'Juan Pérez', items: [{ obra: 'Edificio Pocitos', horas: 90 }] });
   ctx.guardarRespuesta({ trabajador: 'Ana Gómez', items: [{ obra: 'Edificio Pocitos', horas: 96 }] });
+  hoja('Trabajadores').getRange('J3').setValue(true); // Ana Gómez
   creados.length = 0;
   ctx.generarJornales();
-  assert.match(dialogos.at(-1)[1], /Presentismo Mes Completo<\/b> \(horas normales del mes: 193\): Juan Pérez\./);
-  const filas = creados[0].hoja.valores().slice(2);
-  assert.deepStrictEqual(filas.map(f => [f[1], f[12]]), [['Ana Gómez', ''], ['Juan Pérez', 1]]);
+  assert.match(dialogos.at(-1)[1], /Presentismo Mes Completo \(C112\):<\/b> 1 trabajador.*Sin presentismo este mes: Ana Gómez\./);
+  const archivo = (obra) => creados.find(c => c.nombre.endsWith(obra)).hoja.valores().slice(2);
+  // Juan: 30 h en Carrasco (1ª quincena) + 90 h en Pocitos -> 0,25 y 0,75
+  assert.deepStrictEqual(archivo('Edificio Pocitos').map(f => [f[1], f[2], f[12]]), [['Ana Gómez', 96, ''], ['Juan Pérez', 90, 0.75]]);
+  // Carrasco no tuvo horas en la 2ª quincena: renglón con solo el C112
+  assert.deepStrictEqual(archivo('Casa Carrasco'), [['', 'Juan Pérez', '', '', '', '', '', '', '', '', '', '', 0.25, '', '', '', '']]);
+  // Al pasar al mes siguiente se destildan las casillas
+  ctx.pasarQuincenaSiguiente();
+  assert.strictEqual(hoja('Trabajadores').getRange('J3').getValue(), false);
+  assert.match(ctx.leerConfig().desde, /^2026-11-01$/);
 });
 
 test('feriados del año en la hoja Feriados', () => {
